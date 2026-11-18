@@ -11,9 +11,9 @@ import codex from "@/server/llm-gateway/engine/providers/registry/codex";
  * drift apart again.
  */
 describe("Codex client version", () => {
-  it("is recent enough to list the GPT-6 family", () => {
+  it("is recent enough to list GPT-6.2 (minimal_client_version 0.166.0)", () => {
     const [major, minor] = CODEX_CLIENT_VERSION.split(".").map(Number);
-    expect(major > 0 || minor >= 162).toBe(true);
+    expect(major > 0 || minor >= 166).toBe(true);
   });
 
   it("is the same in the model listing and the request User-Agent", () => {

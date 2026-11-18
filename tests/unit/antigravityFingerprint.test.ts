@@ -8,8 +8,8 @@ import antigravity from "@/server/llm-gateway/engine/providers/registry/antigrav
 // models are reached through.
 describe("Antigravity client fingerprint", () => {
   it("presents the Hub desktop client at a current version", () => {
-    expect(ANTIGRAVITY_IDE_VERSION).toBe("2.24.0");
-    expect(ANTIGRAVITY_IDE_USER_AGENT).toBe("antigravity/hub/2.24.0 darwin/arm64");
+    expect(ANTIGRAVITY_IDE_VERSION).toBe("2.33.0");
+    expect(ANTIGRAVITY_IDE_USER_AGENT).toBe("antigravity/hub/2.33.0 darwin/arm64");
   });
 });
 

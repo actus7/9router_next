@@ -1,4 +1,5 @@
 import { ANTIGRAVITY_CONFIG, GEMINI_CONFIG } from "@/lib/oauth/constants/oauth";
+import { ANTIGRAVITY_IDE_BASE_URL } from "@/server/llm-gateway/engine/providers/shared";
 import { refreshGoogleToken, refreshCodexToken, updateProviderCredentials } from "@/server/llm-gateway/auth";
 import {
   resolveKiroModels,
@@ -189,7 +190,7 @@ export const PROVIDER_MODELS_CUSTOM_RESOLVERS: Record<string, Record<string, unk
       fetchFn: (token, conn) => {
         const projectId = (conn.projectId || (conn.providerSpecificData as Record<string, unknown>)?.projectId) as string;
         const body = projectId ? { project: projectId } : {};
-        return fetch(GEMINI_CLI_MODELS_URL, {
+        return fetch(`${ANTIGRAVITY_IDE_BASE_URL}/v1internal:fetchAvailableModels`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

@@ -6,4 +6,4 @@
  * the CLI's current release (`codex --version`, or `client_version` in
  * `~/.codex/models_cache.json`).
  */
-export const CODEX_CLIENT_VERSION = "0.162.1";
+export const CODEX_CLIENT_VERSION = "0.170.0";

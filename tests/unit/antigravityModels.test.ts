@@ -38,7 +38,8 @@ describe("antigravity models listing", () => {
     expect(result.models?.map((m) => m.id)).toEqual(["gemini-3.5-flash", "claude-sonnet-4-6"]);
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels");
+    // The IDE (daily) host: prod omits the Gemini 4 family from the catalogue.
+    expect(url).toBe("https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels");
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body as string)).toEqual({ project: "project-123" });
 

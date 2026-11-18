@@ -64,7 +64,8 @@ export const parseGeminiCliModels = (data: Record<string, unknown>): Array<{ id:
 
   if (data?.models && typeof data.models === "object") {
     return Object.entries(data.models as Record<string, Record<string, unknown>>)
-      .filter(([, info]) => !info?.isInternal)
+      // `disabled` = plan-gated (e.g. Gemini 4 Carbon is Ultra-only): listed, never callable.
+      .filter(([, info]) => !info?.isInternal && !info?.disabled)
       .map(([id, info]) => ({
         id,
         name: (info?.displayName || info?.name || id) as string,
