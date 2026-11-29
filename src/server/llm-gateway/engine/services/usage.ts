@@ -14,6 +14,8 @@ import { getCodeBuddyCnUsage, getCodeBuddyIntlUsage } from "./usage/codebuddy-cn
 import { getGrokCliUsage } from "./usage/grok-cli";
 import { getKimiUsage } from "./usage/kimi";
 import { getDeepseekUsage } from "./usage/deepseek";
+import { getSyntheticUsage } from "./usage/synthetic";
+import { getClinepassUsage } from "./usage/clinepass";
 import { resolveQoderCredentials } from "./qoderModels";
 import {
   getIflowUsage,
@@ -72,6 +74,8 @@ const USAGE_HANDLERS: Record<string, (c: UsageContext) => Promise<unknown>> = {
   "grok-cli": (c: UsageContext) => getGrokCliUsage(c.accessToken, c.providerSpecificData, c.proxyOptions),
   kimi: (c: UsageContext) => getKimiUsage(c.accessToken, c.apiKey, c.proxyOptions, c.providerSpecificData),
   deepseek: (c: UsageContext) => getDeepseekUsage(c.apiKey, c.proxyOptions),
+  synthetic: (c: UsageContext) => getSyntheticUsage(c.apiKey, c.proxyOptions),
+  clinepass: (c: UsageContext) => getClinepassUsage(c.accessToken, c.apiKey, c.proxyOptions),
 };
 
 export async function getUsageForProvider(connection: UsageConnection, proxyOptions: unknown = null, options: UsageOptions = {}): Promise<unknown> {

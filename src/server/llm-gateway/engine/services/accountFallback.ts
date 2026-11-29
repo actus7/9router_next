@@ -79,10 +79,12 @@ function hasBillingText(errorText: string | unknown): boolean {
  * 400 does — the next account reproduces it — even though it arrives as a 404,
  * which otherwise does mean "not on this account" and is worth rotating for.
  */
-export function isClientRequestError(status: number, errorText?: string | unknown, judged?: ErrorJudgement | null): boolean {
+export function isClientRequestError(status: number, errorText?: string | unknown, judged?: ErrorJudgement | null, provider: string | null = null): boolean {
   // A balance message is the account's problem whatever status carries it: Anthropic answers an empty balance with 400.
   if (judged?.kind === "billing" || hasBillingText(errorText)) return false;
   if (judged?.kind === "tool_unsupported") return true;
+  // A provider's own "this model is sick" answer comes as a 400 but says nothing about the request.
+  if (isProviderScopedRuleMatch(provider, errorText)) return false;
   if (CLIENT_REQUEST_ERROR_STATUSES.has(Number(status))) return true;
   return isToolUnsupportedError(errorText);
 }
@@ -213,7 +215,14 @@ export function fallbackDecisionFromJudgement(judged: ErrorJudgement, backoffLev
  * @param {ErrorJudgement | null} judged - Judge verdict, when one was asked
  * @returns {{ shouldFallback: boolean, cooldownMs: number, newBackoffLevel?: number }}
  */
-export function checkFallbackError(status: number, errorText: string | unknown, backoffLevel = 0, judged?: ErrorJudgement | null): FallbackDecision {
+/** True when a provider-scoped text rule (e.g. NVIDIA "degraded") matches this provider's error. */
+export function isProviderScopedRuleMatch(provider: string | null, errorText: string | unknown): boolean {
+  if (!provider || !errorText) return false;
+  const lowerError = (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase();
+  return ERROR_RULES.some((rule) => "provider" in rule && rule.provider === provider && rule.text && lowerError.includes(rule.text));
+}
+
+export function checkFallbackError(status: number, errorText: string | unknown, backoffLevel = 0, judged?: ErrorJudgement | null, provider: string | null = null): FallbackDecision {
   const lowerError = errorText
     ? (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase()
     : "";
@@ -226,6 +235,8 @@ export function checkFallbackError(status: number, errorText: string | unknown, 
   if (judged) return fallbackDecisionFromJudgement(judged, backoffLevel);
 
   for (const rule of ERROR_RULES) {
+    // Provider-scoped rules apply only to their own provider.
+    if ("provider" in rule && rule.provider !== provider) continue;
     // Text-based rule: match substring in error message
     if (rule.text && lowerError && lowerError.includes(rule.text)) {
       if (rule.backoff) {

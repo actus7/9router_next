@@ -65,6 +65,13 @@ export function getModelType(aliasOrId: string, modelId: string) {
   return (found?.kind as string) || (found?.type as string) || null;
 }
 
+// Extra request params a model declares (registry `params`), e.g. NVIDIA's
+// asymmetric embedding models declare ["input_type"]. Undefined when none.
+export function getModelDeclaredParams(aliasOrId: string, modelId: string): string[] | undefined {
+  const found = findModel(PROVIDER_MODELS[aliasOrId], modelId, aliasOrId);
+  return Array.isArray(found?.params) ? (found.params as string[]) : undefined;
+}
+
 export function getModelUpstreamId(aliasOrId: string, modelId: string) {
   // Split off thinking suffix "(level)" so lookup hits the base id; re-append it to
   // the result so downstream applyThinking still sees the suffix (body.model is stripped separately).

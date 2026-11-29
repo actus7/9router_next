@@ -3,6 +3,8 @@ import { HTTP_STATUS, FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig";
 import { getExecutor } from "../executors/index";
 import { refreshWithRetry } from "../services/tokenRefresh";
 import { getEmbeddingAdapter } from "./embeddingProviders/index";
+import { getModelDeclaredParams } from "../config/providerModels";
+import { resolveInputType } from "../config/embeddingParams";
 import { assertProviderEndpointAllowed } from "@/server/security/providerEndpoint";
 
 /**
@@ -52,6 +54,8 @@ export async function handleEmbeddingsCore({
   // rather than silently falling back to api.openai.com — would have escaped this
   // function uncaught, surfacing as a 500 or a request that never settles. A
   // configuration mistake is a 400 with the reason in it.
+  // Resolved once, before the build: the 401/403 retry below reuses the same payload.
+  const inputType = resolveInputType(getModelDeclaredParams(provider, model), body.input_type);
   let url: string, headers: Record<string, string>, requestBody: Record<string, unknown>;
   try {
     url = adapter.buildUrl(model, credentials, ctx);
@@ -62,6 +66,8 @@ export async function handleEmbeddingsCore({
       encoding_format: body.encoding_format || "float",
       dimensions: body.dimensions,
     });
+    // Models that declare input_type keep a body without it otherwise byte-identical.
+    if (inputType) requestBody = { ...requestBody, input_type: inputType };
   } catch (error: unknown) {
     log?.debug?.("EMBEDDINGS", `Request build failed: ${error instanceof Error ? error.message : String(error)}`);
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}/${model}] ${error instanceof Error ? error.message : String(error)}`, undefined);

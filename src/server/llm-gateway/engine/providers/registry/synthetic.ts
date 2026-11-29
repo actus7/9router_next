@@ -20,4 +20,8 @@ export default {
     validateUrl: "https://api.synthetic.new/v2/quotas",
   },
   modelsFetcher: { url: "https://api.synthetic.new/openai/v1/models", type: "openai" },
+  features: {
+    usage: true,
+    usageApikey: true,
+  },
 };

@@ -366,7 +366,7 @@ export async function markAccountUnavailable(
   // A malformed request fails identically on every account. Rotating would burn
   // one upstream call per account and hide the real 400 behind "all accounts
   // unavailable", so the error goes straight back to the caller.
-  if (isClientRequestError(status, errorText, judged)) {
+  if (isClientRequestError(status, errorText, judged, provider)) {
     log.warn("AUTH", `client error ${status} — not rotating accounts for ${provider ?? "unknown"}`);
     return { shouldFallback: false, cooldownMs: 0 };
   }
@@ -386,7 +386,7 @@ export async function markAccountUnavailable(
     cooldownMs = Math.min(resetsAtMs - Date.now(), MAX_RATE_LIMIT_COOLDOWN_MS);
     newBackoffLevel = 0;
   } else {
-    ({ shouldFallback, cooldownMs = 0, newBackoffLevel = 0 } = checkFallbackError(status, errorText, backoffLevel, judged));
+    ({ shouldFallback, cooldownMs = 0, newBackoffLevel = 0 } = checkFallbackError(status, errorText, backoffLevel, judged, provider));
   }
   if (!shouldFallback) return { shouldFallback: false, cooldownMs: 0 };
 

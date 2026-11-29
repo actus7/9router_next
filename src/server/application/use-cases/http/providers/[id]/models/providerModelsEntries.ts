@@ -160,6 +160,7 @@ const PROVIDER_MODELS_STATIC_ENTRIES: Record<string, Record<string, unknown>> = 
   publicai: createOpenAIModelsConfig("https://api.publicai.co/v1/models"),
   "qwen-cloud-token-plan": createOpenAIModelsConfig("https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/models"),
   sensenova: createOpenAIModelsConfig("https://token.sensenova.cn/v1/models"),
+  "sensenova-intl": createOpenAIModelsConfig("https://token.sensenova.ai/v1/models"),
   stepfun: createOpenAIModelsConfig("https://api.stepfun.com/v1/models"),
   tencent: createOpenAIModelsConfig("https://api.hunyuan.cloud.tencent.com/v1/models"),
   upstage: createOpenAIModelsConfig("https://api.upstage.ai/v1/models"),

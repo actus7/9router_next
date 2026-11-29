@@ -44,6 +44,10 @@ export const TRANSIENT_COOLDOWN_MS = 30 * 1000;
 // 8 days covers a weekly window and only guards against a nonsense timestamp.
 export const MAX_RATE_LIMIT_COOLDOWN_MS = 8 * 24 * 60 * 60 * 1000;
 
+// NVIDIA NIM answers "degraded" when one model's cluster is unhealthy: the model
+// is out for this long, the account and its other models are not.
+export const DEGRADED_CLUSTER_COOLDOWN_MS = 15 * 60 * 1000;
+
 // Cooldown durations (ms)
 export const COOLDOWN = {
   long: 2 * 60 * 1000,
@@ -73,6 +77,8 @@ export const BILLING_ERROR_TEXTS = [
  */
 export const ERROR_RULES = [
   // --- Text-based rules (checked first, order = priority) ---
+  // Provider-scoped: "degraded" only means this when NVIDIA says it.
+  { provider: "nvidia", text: "degraded", cooldownMs: DEGRADED_CLUSTER_COOLDOWN_MS },
   { text: "no credentials",           cooldownMs: COOLDOWN.long },
   { text: "request not allowed",      cooldownMs: COOLDOWN.short },
   { text: "improperly formed request", cooldownMs: COOLDOWN.long },

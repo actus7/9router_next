@@ -42,4 +42,9 @@ export default {
     options: ["auto", "on", "off"],
     defaultMode: "auto",
   },
+  features: {
+    usage: true,
+    // API-key connections use the same usage-limits endpoint (plain Bearer).
+    usageApikey: true,
+  },
 };

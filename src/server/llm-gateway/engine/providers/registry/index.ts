@@ -191,6 +191,7 @@ import p205 from "./qwen-cloud-token-plan";
 import p206 from "./regolo";
 import p207 from "./sarvam";
 import p208 from "./sensenova";
+import p447 from "./sensenova-intl";
 import p209 from "./speka";
 import p210 from "./stepfun";
 import p211 from "./sumopod";
@@ -463,6 +464,7 @@ const REGISTRY: RegistryEntry[] = [
   p206,
   p207,
   p208,
+  p447,
   p209,
   p210,
   p211,
