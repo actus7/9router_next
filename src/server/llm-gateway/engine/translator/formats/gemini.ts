@@ -1,7 +1,7 @@
 // Gemini helper functions for translator
 
 import { safeParseJSON } from "../concerns/json";
-import { OPENAI_BLOCK } from "../schema/index";
+import { OPENAI_BLOCK, DEFAULT_IMAGE_MIME } from "../schema/index";
 
 // Unsupported JSON Schema constraints that should be removed for Antigravity
 const UNSUPPORTED_SCHEMA_CONSTRAINTS = [
@@ -41,6 +41,17 @@ export const DEFAULT_SAFETY_SETTINGS = [
   { category: "HARM_CATEGORY_CIVIC_INTEGRITY", threshold: "OFF" }
 ];
 
+// Gemini rejects "image/*" on fileData: guess a concrete type from the path.
+function remoteImageMimeType(url: string): string {
+  let pathname: string;
+  try { pathname = new URL(url).pathname.toLowerCase(); } catch { return DEFAULT_IMAGE_MIME; }
+  if (pathname.endsWith(".jpg") || pathname.endsWith(".jpeg")) return "image/jpeg";
+  if (pathname.endsWith(".webp")) return "image/webp";
+  if (pathname.endsWith(".gif")) return "image/gif";
+  if (pathname.endsWith(".bmp")) return "image/bmp";
+  return DEFAULT_IMAGE_MIME;
+}
+
 // Convert OpenAI content to Gemini parts
 export function convertOpenAIContentToParts(content: string | Record<string, unknown>[]) {
   const parts = [];
@@ -65,7 +76,7 @@ export function convertOpenAIContentToParts(content: string | Record<string, unk
         }
       } else if (item.type === OPENAI_BLOCK.IMAGE_URL && (item.image_url as Record<string, unknown>)?.url && ((((item.image_url as Record<string, unknown>).url as string).startsWith("http://") || ((item.image_url as Record<string, unknown>).url as string).startsWith("https://")))) {
         parts.push({
-          fileData: { fileUri: (item.image_url as Record<string, unknown>).url, mimeType: "image/*" }
+          fileData: { fileUri: (item.image_url as Record<string, unknown>).url, mimeType: remoteImageMimeType((item.image_url as Record<string, unknown>).url as string) }
         });
       } else if (item.type === OPENAI_BLOCK.INPUT_AUDIO && (item.input_audio as Record<string, unknown>)?.data) {
         const format = ((item.input_audio as Record<string, unknown>).format as string) || "wav";
@@ -291,13 +302,53 @@ function flattenTypeArrays(obj: Record<string, unknown>) {
 
   if (obj.type && Array.isArray(obj.type)) {
     const nonNullTypes = (obj.type as string[]).filter((t: string) => t !== "null");
-    obj.type = nonNullTypes.length > 0 ? nonNullTypes[0] : "string";
+    obj.type = pickSingleType(obj, nonNullTypes);
   }
 
   for (const value of Object.values(obj)) {
     if (value && typeof value === "object") {
       flattenTypeArrays(value as Record<string, unknown>);
     }
+  }
+}
+
+// One type out of a JSON Schema type list: the structural one when the node
+// carries its structure (properties → object, items → array), else the most
+// permissive scalar.
+function pickSingleType(obj: Record<string, unknown>, types: string[]): string {
+  if (types.length === 0) return "string";
+  if (types.length === 1) return types[0];
+  if (obj.properties && types.includes("object")) return "object";
+  if (obj.items && typeof obj.items === "object" && types.includes("array")) return "array";
+  for (const t of ["string", "number", "integer", "boolean"]) if (types.includes(t)) return t;
+  return types[0];
+}
+
+// Gemini's Schema proto: `items` only on ARRAY, `properties`/`required` only on
+// OBJECT, else 400. Walks schema positions only — the `properties` map is a
+// dictionary, so a parameter literally named `items` or `properties` survives.
+function enforceTypeConstraints(node: unknown): void {
+  if (!node || typeof node !== "object" || Array.isArray(node)) return;
+  const obj = node as Record<string, unknown>;
+  if (obj.properties && typeof obj.properties === "object" && !Array.isArray(obj.properties)) {
+    for (const sub of Object.values(obj.properties as Record<string, unknown>)) enforceTypeConstraints(sub);
+  }
+  if (obj.items) enforceTypeConstraints(obj.items);
+  if (obj.additionalProperties && typeof obj.additionalProperties === "object") enforceTypeConstraints(obj.additionalProperties);
+  for (const key of ["anyOf", "oneOf", "allOf"]) {
+    if (Array.isArray(obj[key])) for (const sub of obj[key] as unknown[]) enforceTypeConstraints(sub);
+  }
+
+  if (obj.type === "array") {
+    const items = obj.items as Record<string, unknown> | undefined;
+    if (!items || typeof items !== "object" || Object.keys(items).length === 0) obj.items = { type: "string" };
+    else if (!items.type) items.type = items.properties ? "object" : items.items ? "array" : "string";
+  } else if (obj.type !== undefined) {
+    delete obj.items;
+  }
+  if (obj.type !== undefined && obj.type !== "object") {
+    delete obj.properties;
+    delete obj.required;
   }
 }
 
@@ -403,6 +454,9 @@ export function cleanJSONSchemaForAntigravity(schema: Record<string, unknown>) {
   }
 
   addPlaceholders(cleaned);
+
+  // Phase 6: Gemini protobuf type predicates (items only on array, properties/required only on object).
+  enforceTypeConstraints(cleaned);
 
   return cleaned;
 }

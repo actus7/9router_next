@@ -333,7 +333,11 @@ function processTranslateLine(ctx: StreamContext, _line: string, trimmed: string
 
 /** Flush remaining buffer and finalize in passthrough mode */
 function flushPassthrough(ctx: StreamContext, controller: TransformStreamDefaultController) {
-  if (ctx.buffer) {
+  // An unterminated upstream `data: [DONE]` is left to the framed sentinel
+  // below; forwarding it raw produced `data: [DONE]data: [DONE]`.
+  const tail = ctx.buffer.trim();
+  const tailIsDone = tail.startsWith("data:") && tail.slice(5).trim() === "[DONE]";
+  if (ctx.buffer && !tailIsDone) {
     let output = ctx.buffer;
     if (ctx.buffer.startsWith("data:") && !ctx.buffer.startsWith("data: ")) {
       output = "data: " + ctx.buffer.slice(5);

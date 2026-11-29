@@ -231,7 +231,7 @@ function stripAll(body: Record<string, unknown>): void {
 }
 
 // Apply unified thinking config to body in the resolved provider-native format.
-function applyFormat(fmt: string, body: Record<string, unknown>, cfg: ThinkingConfig, caps: ModelCapabilities, supportedLevels: string[] | null): void {
+function applyFormat(fmt: string, body: Record<string, unknown>, cfg: ThinkingConfig, caps: ModelCapabilities, supportedLevels: string[] | null, budgetPassthrough = false): void {
   const none = cfg.mode === "none";
   const canDisable = caps.thinkingCanDisable !== false;
   // Model cannot disable thinking → clamp "none" to minimal effort instead.
@@ -290,7 +290,11 @@ function applyFormat(fmt: string, body: Record<string, unknown>, cfg: ThinkingCo
     }
     case "deepseek": {
       if (none && canDisable) { body.thinking = { type: "disabled" }; break; }
-      body.thinking = { type: "enabled" };
+      // Self-hosted compat gateways (vLLM/SGLang) validate an explicit budget;
+      // first-party DeepSeek ignores it, so only those nodes keep it.
+      body.thinking = budgetPassthrough && cfg.mode === "budget" && Number.isFinite(cfg.budget) && (cfg.budget as number) > 0
+        ? { type: "enabled", budget_tokens: cfg.budget }
+        : { type: "enabled" };
       // DeepSeek: low/medium→high, xhigh/max→max.
       const level = toLevel(eff);
       body.reasoning_effort = level === "xhigh" || level === "max" ? "max" : "high";
@@ -357,6 +361,6 @@ export function applyThinking(targetFormat: string, model: string, body: Record<
   const fmt = resolveFormat(targetFormat, cleanModel, provider);
   const supportedLevels = getThinkingLevels(provider ?? "", cleanModel);
   stripAll(body);
-  applyFormat(fmt, body, cfg, caps as ModelCapabilities, supportedLevels);
+  applyFormat(fmt, body, cfg, caps as ModelCapabilities, supportedLevels, String(provider ?? "").startsWith("openai-compatible-"));
   return body;
 }

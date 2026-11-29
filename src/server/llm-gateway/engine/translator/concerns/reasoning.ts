@@ -21,5 +21,14 @@ export function extractReasoningText(delta: unknown): string {
   if (Array.isArray(details)) {
     return details.map((d: unknown) => (typeof d === "string" ? d : (d as Record<string, unknown>)?.text || (d as Record<string, unknown>)?.content || "")).join("");
   }
+  // Mistral: thinking travels as a content part, {type:"thinking", thinking:[{type:"text",text}]}.
+  if (Array.isArray(d.content)) {
+    return (d.content as Array<Record<string, unknown>>)
+      .filter((part) => part?.type === "thinking")
+      .map((part) => (typeof part.thinking === "string"
+        ? part.thinking
+        : Array.isArray(part.thinking) ? (part.thinking as Array<Record<string, unknown>>).map((t) => (typeof t?.text === "string" ? t.text : "")).join("") : ""))
+      .join("");
+  }
   return "";
 }

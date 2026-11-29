@@ -61,13 +61,25 @@ export function cloakClaudeTools(body: Record<string, unknown>) {
   // Client tools first, then CC decoy tools (no overlap: client tools all have _cc suffix)
   const allTools = [...clientDeclarations, ...CC_DECOY_TOOLS];
 
-  // Rename tool_use in message history (all client tools get suffix)
+  // Deferred tool loading returns tool_reference blocks inside a tool_result;
+  // they resolve against tools[] by name, so they follow the rename or Claude
+  // answers "Tool reference '<name>' not found". Only names we renamed.
+  const renameToolReferences = (content: unknown[]) => content.map((part) => {
+    const p = part as Record<string, unknown> | null;
+    return p?.type === "tool_reference" && clientToolNames.has(p.tool_name as string)
+      ? { ...p, tool_name: suffix(p.tool_name as string) }
+      : part;
+  });
+
+  // Rename tool_use and tool_reference in message history (all client tools get suffix)
   const messages = body.messages as Record<string, unknown>[] | undefined;
   const renamedMessages = messages?.map((msg: Record<string, unknown>) => {
     if (!Array.isArray(msg.content)) return msg;
-    const renamedContent = (msg.content as Record<string, unknown>[]).map((block: Record<string, unknown>) =>
-      block.type === "tool_use" ? { ...block, name: suffix(block.name as string) } : block
-    );
+    const renamedContent = (msg.content as Record<string, unknown>[]).map((block: Record<string, unknown>) => {
+      if (block.type === "tool_use") return { ...block, name: suffix(block.name as string) };
+      if (block.type === "tool_result" && Array.isArray(block.content)) return { ...block, content: renameToolReferences(block.content) };
+      return block;
+    });
     return { ...msg, content: renamedContent };
   });
 

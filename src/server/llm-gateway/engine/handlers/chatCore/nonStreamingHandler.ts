@@ -16,6 +16,7 @@ import { decloakToolNames } from "../../utils/claudeCloaking";
 import { restoreToolNames, takeRenamedToolNames } from "../../utils/opencodeFingerprint";
 import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index";
 import type { NonStreamingHandlerContext } from "./types";
+import { sseErrorOutcome } from "./sseErrorOutcome";
 
 // Local types for dynamic JSON structures
 interface JsonObject { [key: string]: unknown }
@@ -311,6 +312,13 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
     if (!parsed) {
       appendLog({ status: `FAILED ${HTTP_STATUS.BAD_GATEWAY}` });
       return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
+    }
+    // An error frame is a failed request: answering it as a 200 "completion"
+    // also counted it a success and hid it from failover.
+    if (parsed.error) {
+      const { status, message } = sseErrorOutcome(parsed.error);
+      appendLog({ status: `FAILED ${status}` });
+      return createErrorResult(status, message);
     }
     responseBody = parsed as JsonObject;
   } else {

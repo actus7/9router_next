@@ -5,6 +5,7 @@ import { adjustMaxTokens } from "../formats/maxTokens";
 import { safeParseJSON } from "../concerns/json";
 import { parseDataUri } from "../concerns/image";
 import { extractTextContent } from "../formats/gemini";
+import { stripAnthropicBillingHeader } from "../concerns/message";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index";
 import { getCapabilitiesForModel } from "../../providers/capabilities";
 
@@ -40,7 +41,15 @@ export function openaiToClaudeRequest(model: string, body: Record<string, unknow
     // Extract system messages
     for (const msg of body.messages as Record<string, unknown>[]) {
       if (msg.role === ROLE.SYSTEM) {
-        systemParts.push(typeof msg.content === "string" ? msg.content : extractTextContent(msg.content as string | Record<string, unknown>[], "\n"));
+        // Strip the per-turn billing line part by part, so a part that held only it disappears.
+        const text = typeof msg.content === "string"
+          ? stripAnthropicBillingHeader(msg.content)
+          : (Array.isArray(msg.content) ? msg.content as Record<string, unknown>[] : [])
+            .filter((part) => part?.type === OPENAI_BLOCK.TEXT)
+            .map((part) => stripAnthropicBillingHeader(part.text))
+            .filter(Boolean)
+            .join("\n");
+        if (text) systemParts.push(text);
       }
     }
 
@@ -199,6 +208,12 @@ Respond ONLY with the JSON object, no other text.`);
   return result;
 }
 
+// Zed's Anthropic wire (strict serde) requires `is_error` on every tool_result;
+// Anthropic treats it as optional (default false), so always emitting is safe.
+function toolResultIsError(source: Record<string, unknown>): boolean {
+  return source?.is_error === true || source?.status === "error";
+}
+
 // Get content blocks from single message
 function getContentBlocksFromMessage(msg: Record<string, unknown>, _toolNameMap: Map<string, string> = new Map()): Record<string, unknown>[] {
   const blocks: Record<string, unknown>[] = [];
@@ -207,7 +222,8 @@ function getContentBlocksFromMessage(msg: Record<string, unknown>, _toolNameMap:
     blocks.push({
       type: CLAUDE_BLOCK.TOOL_RESULT,
       tool_use_id: msg.tool_call_id,
-      content: msg.content
+      content: msg.content,
+      is_error: toolResultIsError(msg),
     });
   } else if (msg.role === ROLE.USER) {
     if (typeof msg.content === "string") {
@@ -223,7 +239,7 @@ function getContentBlocksFromMessage(msg: Record<string, unknown>, _toolNameMap:
             type: CLAUDE_BLOCK.TOOL_RESULT,
             tool_use_id: part.tool_use_id,
             content: part.content,
-            ...(part.is_error ? { is_error: part.is_error } : {})
+            is_error: toolResultIsError(part),
           });
         } else if (part.type === OPENAI_BLOCK.IMAGE_URL) {
           const imgObj = part.image_url as Record<string, unknown>;

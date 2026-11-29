@@ -2,6 +2,7 @@
 import { restoreToolNames, takeRenamedToolNames } from "../../utils/opencodeFingerprint";
 import { createErrorResult } from "../../utils/error";
 import { HTTP_STATUS } from "../../config/runtimeConfig";
+import { sseErrorOutcome } from "./sseErrorOutcome";
 import { FORMATS } from "../../translator/formats";
 import { PROVIDERS } from "../../config/providers";
 import { buildRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail";
@@ -293,10 +294,9 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
     // (choices[].message.tool_calls) before the client-format conversion.
     parsed = restoreToolNames(parsed, takeRenamedToolNames(finalBody));
     if (parsed.error) {
-      return createErrorResult(
-        HTTP_STATUS.BAD_GATEWAY,
-        ((parsed.error as JsonObject)?.message as string) || "Upstream SSE stream failed"
-      );
+      const { status, message } = sseErrorOutcome(parsed.error);
+      appendLog({ status: `FAILED ${status}` });
+      return createErrorResult(status, message);
     }
 
     if (onRequestSuccess) await onRequestSuccess();

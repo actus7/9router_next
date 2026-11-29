@@ -47,7 +47,8 @@ function geminiToOpenAIRequest(model: string, body: Record<string, unknown>, str
     for (const content of body.contents) {
       const converted = convertGeminiContent(content as Record<string, unknown>);
       if (converted) {
-        result.messages.push(converted);
+        if (Array.isArray(converted)) result.messages.push(...converted);
+        else result.messages.push(converted);
       }
     }
   }
@@ -75,7 +76,7 @@ function geminiToOpenAIRequest(model: string, body: Record<string, unknown>, str
 }
 
 // Convert Gemini content to OpenAI message
-function convertGeminiContent(content: Record<string, unknown>): Record<string, unknown> | null {
+function convertGeminiContent(content: Record<string, unknown>): Record<string, unknown> | Record<string, unknown>[] | null {
   const role = content.role === GEMINI_ROLE.USER ? ROLE.USER : ROLE.ASSISTANT;
   
   if (!content.parts || !Array.isArray(content.parts)) {
@@ -84,6 +85,7 @@ function convertGeminiContent(content: Record<string, unknown>): Record<string, 
 
   const parts: Record<string, unknown>[] = [];
   const toolCalls: Record<string, unknown>[] = [];
+  const toolResults: Record<string, unknown>[] = [];
 
   for (const part of content.parts as Record<string, unknown>[]) {
     if (part.text !== undefined) {
@@ -117,31 +119,28 @@ function convertGeminiContent(content: Record<string, unknown>): Record<string, 
     if (part.functionResponse) {
       const fr = part.functionResponse as Record<string, unknown>;
       const response = fr.response as Record<string, unknown> | undefined;
-      return {
+      toolResults.push({
         role: ROLE.TOOL,
         tool_call_id: fr.id || `call_${fr.name}`,
         content: JSON.stringify(response?.result || response || {})
-      };
+      });
     }
   }
 
+  let message: Record<string, unknown> | null = null;
   if (toolCalls.length > 0) {
-    const result: Record<string, unknown> = { role: ROLE.ASSISTANT };
+    message = { role: ROLE.ASSISTANT };
     if (parts.length > 0) {
-      result.content = parts.length === 1 ? parts[0].text : parts;
+      message.content = parts.length === 1 ? parts[0].text : parts;
     }
-    result.tool_calls = toolCalls;
-    return result;
+    message.tool_calls = toolCalls;
+  } else if (parts.length > 0) {
+    message = { role, content: collapseTextParts(parts) };
   }
 
-  if (parts.length > 0) {
-    return {
-      role,
-      content: collapseTextParts(parts)
-    };
-  }
-
-  return null;
+  // Parallel results (one per functionResponse) all precede the turn's other parts.
+  if (toolResults.length > 0) return message ? [...toolResults, message] : toolResults;
+  return message;
 }
 
 // Extract text from Gemini content

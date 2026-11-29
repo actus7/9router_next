@@ -246,7 +246,7 @@ export async function proxyAwareFetch(url: string | URL, fetchOptions: RequestIn
   if (proxyUrl) {
     try {
       const dispatcher = await getDispatcher(proxyUrl);
-      return await originalFetch(url, { ...options, dispatcher } as RequestInit);
+      return await dispatcherFetch(url, options, dispatcher);
     } catch (proxyError: unknown) {
       const proxyErrMsg = proxyError instanceof Error ? proxyError.message : String(proxyError);
       // If strictProxy is enabled, fail hard instead of falling back to direct
@@ -273,7 +273,62 @@ export async function proxyAwareFetch(url: string | URL, fetchOptions: RequestIn
   // A proxy or relay above takes priority and bypasses directFetch: on a
   // TLS-gated provider that path is refused again (see opencodeTlsClient).
   if (directFetch) return directFetch(targetUrl, options);
-  return originalFetch(url, options);
+  return directFetchWithFreshRetry(url, options);
+}
+
+// A pooled keep-alive socket that an edge dropped without a RST (Cloudflare,
+// NVIDIA NIM behind AWS Global Accelerator) fails the next request before any
+// header. undici evicts the dead socket, so one replay dials a fresh one. DNS,
+// refused and TLS failures are not stale sockets and are never replayed; a bare
+// "fetch failed" is excluded on purpose: the upstream may already hold the
+// request, and a replay would bill it twice.
+const STALE_SOCKET_CODES = new Set(["UND_ERR_SOCKET", "ECONNRESET", "EPIPE"]);
+const STALE_SOCKET_TEXT = ["other side closed", "socket hang up"];
+
+function isStaleSocketError(error: unknown): boolean {
+  const err = error as { name?: string; code?: string; message?: string; cause?: { code?: string; message?: string } } | null;
+  if (!err || isAbortError(err)) return false;
+  const code = err.cause?.code || err.code || "";
+  if (STALE_SOCKET_CODES.has(code)) return true;
+  if (code) return false;
+  const text = `${err.message || ""} ${err.cause?.message || ""}`.toLowerCase();
+  return STALE_SOCKET_TEXT.some((s) => text.includes(s));
+}
+
+// Only a body that can be sent again verbatim: never a stream.
+function isReplayableBody(body: unknown): boolean {
+  return body == null || typeof body === "string" || body instanceof URLSearchParams || body instanceof ArrayBuffer || ArrayBuffer.isView(body);
+}
+
+function freshRetryEnabled(): boolean {
+  return !["off", "0", "false", "no"].includes(String(process.env.FETCH_FRESH_RETRY ?? "").trim().toLowerCase());
+}
+
+// Node 22's built-in fetch bundles undici 6; the `undici` package is v8, and its
+// dispatchers (the connection/pool ProxyAgent) fail there with "invalid
+// onRequestStart method". A v8 dispatcher therefore travels with v8's own fetch, and the answer is re-wrapped as a
+// global Response so callers never see a second Response class.
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+let undiciFetch: ((url: string | URL, init: Record<string, unknown>) => Promise<Response>) | null = null;
+
+async function dispatcherFetch(url: string | URL, options: RequestInit & { dispatcher?: unknown }, dispatcher: unknown): Promise<Response> {
+  undiciFetch ??= (await import("undici")).fetch as unknown as typeof undiciFetch;
+  const res = await undiciFetch!(url, { ...options, dispatcher } as Record<string, unknown>);
+  const body = NULL_BODY_STATUSES.has(res.status) ? null : res.body;
+  return new Response(body as BodyInit | null, { status: res.status, statusText: res.statusText, headers: new Headers(res.headers as unknown as HeadersInit) });
+}
+
+/**
+ * Direct leg, on the global fetch (so anything that patches it still sees every
+ * call): one replay when a pooled socket was dead.
+ */
+async function directFetchWithFreshRetry(url: string | URL, options: RequestInit & { dispatcher?: unknown }): Promise<Response> {
+  try {
+    return await originalFetch(url, options);
+  } catch (error) {
+    if (options.signal?.aborted || !isReplayableBody(options.body) || !freshRetryEnabled() || !isStaleSocketError(error)) throw error;
+    return originalFetch(url, options);
+  }
 }
 
 /**

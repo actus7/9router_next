@@ -1,17 +1,14 @@
-import { register } from "../registry";
+import { register, type TranslationOptions } from "../registry";
 import { FORMATS } from "../formats";
 import { adjustMaxTokens } from "../formats/maxTokens";
 import { encodeDataUri } from "../concerns/image";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index";
-import { collapseTextParts } from "../concerns/message";
+import { collapseTextParts, stripAnthropicBillingHeader } from "../concerns/message";
 
-function stripAnthropicBillingHeader(text: unknown): string {
-  if (typeof text !== "string") return "";
-  return text.replace(/^x-anthropic-billing-header:[^\n]*(?:\r?\n)?/i, "");
-}
+
 
 // Convert Claude request to OpenAI format
-export function claudeToOpenAIRequest(model: string, body: Record<string, unknown>, stream: boolean) {
+export function claudeToOpenAIRequest(model: string, body: Record<string, unknown>, stream: boolean, _credentials?: unknown, opts: TranslationOptions = {}) {
   const result: { messages: Record<string, unknown>[]; [key: string]: unknown } = {
     model: model,
     messages: [],
@@ -34,11 +31,23 @@ export function claudeToOpenAIRequest(model: string, body: Record<string, unknow
 
   // System message
   if (body.system) {
-    const systemContent = Array.isArray(body.system)
+    let systemContent: string | Record<string, unknown>[] = Array.isArray(body.system)
       ? (body.system as Record<string, unknown>[]).map((s: Record<string, unknown>) => stripAnthropicBillingHeader(s.text || "")).filter(Boolean).join("\n")
       : stripAnthropicBillingHeader(body.system);
-    
-    if (systemContent) {
+
+    // Cache-aware target: keep the marked system blocks and their boundaries.
+    if (opts.preserveCacheControl && Array.isArray(body.system) && (body.system as Record<string, unknown>[]).some((s) => s.cache_control)) {
+      const systemParts: Record<string, unknown>[] = [];
+      for (const block of body.system as Record<string, unknown>[]) {
+        const text = stripAnthropicBillingHeader(block.text || "");
+        if (text) systemParts.push({ type: OPENAI_BLOCK.TEXT, text, ...(block.cache_control ? { cache_control: block.cache_control } : {}) });
+        // A billing-only block removed must not take its prefix cache boundary with it.
+        else if (block.cache_control && systemParts.length) systemParts[systemParts.length - 1].cache_control = block.cache_control;
+      }
+      systemContent = systemParts.some((s) => s.cache_control) ? systemParts : systemParts.map((s) => s.text).join("\n");
+    }
+
+    if (Array.isArray(systemContent) ? systemContent.length > 0 : systemContent) {
       result.messages.push({
         role: ROLE.SYSTEM,
         content: systemContent
@@ -50,7 +59,7 @@ export function claudeToOpenAIRequest(model: string, body: Record<string, unknow
   if (body.messages && Array.isArray(body.messages)) {
     for (let i = 0; i < body.messages.length; i++) {
       const msg = body.messages[i] as Record<string, unknown>;
-      const converted = convertClaudeMessage(msg);
+      const converted = convertClaudeMessage(msg, opts);
       if (converted) {
         // Handle array of messages (multiple tool results)
         if (Array.isArray(converted)) {
@@ -148,7 +157,7 @@ function systemReminderText(content: unknown): string {
 }
 
 // Convert single Claude message - returns single message or array of messages
-function convertClaudeMessage(msg: Record<string, unknown>): Record<string, unknown> | Record<string, unknown>[] | null {
+function convertClaudeMessage(msg: Record<string, unknown>, opts: TranslationOptions = {}): Record<string, unknown> | Record<string, unknown>[] | null {
   // Mid-conversation system message -> user (per Anthropic placement rules)
   if (msg.role === ROLE.SYSTEM) {
     const text = systemReminderText(msg.content);
@@ -172,7 +181,7 @@ function convertClaudeMessage(msg: Record<string, unknown>): Record<string, unkn
     for (const block of msg.content as Record<string, unknown>[]) {
       switch (block.type) {
         case CLAUDE_BLOCK.TEXT:
-          parts.push({ type: OPENAI_BLOCK.TEXT, text: block.text });
+          parts.push({ type: OPENAI_BLOCK.TEXT, text: block.text, ...(opts.preserveCacheControl && block.cache_control ? { cache_control: block.cache_control } : {}) });
           break;
 
         case CLAUDE_BLOCK.IMAGE: {
@@ -226,7 +235,7 @@ function convertClaudeMessage(msg: Record<string, unknown>): Record<string, unkn
     if (toolResults.length > 0) {
       const userParts = [...toolImages, ...parts];
       if (userParts.length > 0) {
-        return [...toolResults, { role: ROLE.USER, content: collapseTextParts(userParts) }];
+        return [...toolResults, { role: ROLE.USER, content: collapseTextParts(userParts, opts) }];
       }
       return toolResults;
     }
@@ -235,7 +244,7 @@ function convertClaudeMessage(msg: Record<string, unknown>): Record<string, unkn
     if (toolCalls.length > 0) {
       const result: Record<string, unknown> = { role: ROLE.ASSISTANT };
       if (parts.length > 0) {
-        result.content = collapseTextParts(parts);
+        result.content = collapseTextParts(parts, opts);
       }
       result.tool_calls = toolCalls;
       return result;
@@ -245,7 +254,7 @@ function convertClaudeMessage(msg: Record<string, unknown>): Record<string, unkn
     if (parts.length > 0) {
       return {
         role,
-        content: collapseTextParts(parts)
+        content: collapseTextParts(parts, opts)
       };
     }
     

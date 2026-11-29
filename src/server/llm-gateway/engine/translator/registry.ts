@@ -1,7 +1,13 @@
 // Translator registry — extracted from index.ts to break circular dependencies.
 // Translator modules import register() from here; index.ts re-exports for backward compat.
 
-export type RequestTranslatorFn = (model: string, body: Record<string, unknown>, stream: boolean, credentials?: unknown) => Record<string, unknown>;
+/** Options the pipeline hands every request translator (most ignore them). */
+export interface TranslationOptions {
+  /** OpenAI target honours Claude-style cache_control (DashScope). */
+  preserveCacheControl?: boolean;
+}
+
+export type RequestTranslatorFn = (model: string, body: Record<string, unknown>, stream: boolean, credentials?: unknown, options?: TranslationOptions) => Record<string, unknown>;
 export type ResponseTranslatorFn = (chunk: unknown, state: unknown) => unknown;
 
 export let requestRegistry: Map<string, RequestTranslatorFn> | undefined;

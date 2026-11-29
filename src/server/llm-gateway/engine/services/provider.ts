@@ -164,9 +164,12 @@ function isLastMessageFromUser(body: RequestBody) {
 // Check if request has thinking config
 
 // Normalize provider-native thinking config based on last message role.
-// OpenAI reasoning_effort is request-level and must survive tool-result turns.
+// OpenAI reasoning_effort is request-level and must survive tool-result turns,
+// and an OpenAI tool result continues the user's turn, so it keeps the thinking too.
 export function normalizeThinkingConfig(body: RequestBody) {
-  if (!isLastMessageFromUser(body)) {
+  const messages = body.messages;
+  const lastRole = messages?.[messages.length - 1]?.role;
+  if (!isLastMessageFromUser(body) && lastRole !== "tool") {
     delete body.thinking;
   }
   return body;

@@ -3,6 +3,7 @@ import { FORMATS } from "../formats";
 import { ROLE, CLAUDE_BLOCK, MODEL_FALLBACK } from "../schema/index";
 import { fromOpenAIFinish } from "../concerns/finishReason";
 import { extractReasoningText } from "../concerns/reasoning";
+import { extractTextContent } from "../formats/gemini";
 
 // Legacy "proxy_" prefix used by older request translators. Response strips it
 // defensively so tool names from such turns resolve back (e.g. proxy_Read → Read
@@ -148,7 +149,12 @@ function handleReasoningDelta(delta: Record<string, unknown>, state: Record<stri
 
 // Handle regular text content delta
 function handleTextDelta(delta: Record<string, unknown>, state: Record<string, unknown>, results: Record<string, unknown>[]) {
-  if (!delta?.content) return;
+  // Mistral streams content as an array of parts: only its text parts are the
+  // answer (thinking parts go out as thinking_delta), and Claude wants a string.
+  const text = Array.isArray(delta?.content)
+    ? extractTextContent(delta.content as Record<string, unknown>[])
+    : delta?.content;
+  if (!text) return;
   stopThinkingBlock(state, results);
 
   if (!state.textBlockStarted) {
@@ -165,7 +171,7 @@ function handleTextDelta(delta: Record<string, unknown>, state: Record<string, u
   results.push({
     type: "content_block_delta",
     index: state.textBlockIndex,
-    delta: { type: "text_delta", text: delta.content }
+    delta: { type: "text_delta", text }
   });
 }
 
