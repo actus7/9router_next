@@ -77,6 +77,12 @@ interface Settings {
   jevSuggestRouting: boolean;
   jevUsageTaxonomy: boolean;
   /**
+   * With no Jev key (or Jev failing), ask the keyless System One services
+   * (OpenCode's free Jev, then HAL-X THX-01, then AI SENSE clef). Off by default: the decision's state —
+   * often the user's prompt — goes to a third party with no account.
+   */
+  systemOneFreeFallback: boolean;
+  /**
    * Scan untrusted content arriving through the public API too. Off by default
    * because it adds a (small) check to every public API request's latency.
    */
@@ -149,6 +155,8 @@ const DEFAULT_SETTINGS: Settings = {
   jevInventory: true,
   jevSuggestRouting: true,
   jevUsageTaxonomy: true,
+  // Off by default: it sends decision state to keyless third parties.
+  systemOneFreeFallback: false,
   // Off by default: it adds latency to every public API request.
   guardrailsPublicApi: false,
   jevSynapse: true,

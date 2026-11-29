@@ -25,6 +25,7 @@ export interface Settings {
   jevSuggestRouting?: boolean;
   jevUsageTaxonomy?: boolean;
   guardrailsPublicApi?: boolean;
+  systemOneFreeFallback?: boolean;
   synapseLearningEnabled?: boolean;
   [key: string]: unknown;
 }

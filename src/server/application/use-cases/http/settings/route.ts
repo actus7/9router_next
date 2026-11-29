@@ -93,6 +93,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       "jevSuggestRouting",
       "jevUsageTaxonomy",
       "guardrailsPublicApi",
+      "systemOneFreeFallback",
     ]) {
       if (Object.prototype.hasOwnProperty.call(body, key) && typeof body[key] !== "boolean") {
         return NextResponse.json({ error: `${key} must be a boolean` }, { status: 400 });

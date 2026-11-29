@@ -261,8 +261,19 @@ Três regras que valem para todos os usos, e que um uso novo tem que seguir:
   Sem ela, o Jev é chamado pela Vercel AI Gateway (`POST
   https://ai-gateway.vercel.sh/v1/evaluate`, modelo `typesafe-ai/jev`) com a
   conexão da conta, criada pelo mesmo validate-then-create da tela de
-  providers. Chave de Jev não vem de variável de ambiente (decisão de
-  2026-10-11): é por conta, como toda credencial.
+  providers. A chave é por conta, como toda credencial (decisão de
+  2026-10-11) — com uma exceção que o código já tinha e este texto negava:
+  `AI_GATEWAY_API_KEY` no ambiente vence a conexão da conta (`getJevApiKey`).
+- **Reserva grátis, opt-in (2026-11-28).** Com `systemOneFreeFallback` ligado
+  (switch "System One grátis como reserva" no mesmo card), uma conta sem chave
+  — ou cujo Jev falhou — pergunta a serviços System One sem conta, nesta ordem:
+  o próprio Jev pela OpenCode (`jev-1.13-free` em
+  `opencode.ai/zen/v1/systemone`, `Bearer public`; respondeu ao vivo com
+  `billing_source: free`), HAL-X (THX-01) e AI SENSE (clef) — os dois últimos
+  são outros modelos, não o Jev. Desligado por padrão porque o `state` julgado
+  costuma ser o prompt do usuário, e ele vai a terceiros sem conta. Só vale
+  para o Jev: um modelo System One escolhido pelo nome nunca é respondido por
+  outro.
 - **Jev não aprova nada.** O `score` de risco das escritas pendentes
   (`queuePendingWrite`) é gravado ao lado da escrita e mostrado ao operador;
   nada o lê para decidir. O gate de aprovação continua do operador.

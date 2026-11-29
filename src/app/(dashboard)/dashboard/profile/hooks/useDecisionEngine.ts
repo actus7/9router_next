@@ -26,7 +26,7 @@ export type JevFeatureKey =
   | "jevUsageTaxonomy";
 
 /** Every switch this card flips: the per-use Jev flags and the standalone ones. */
-export type FeatureKey = JevFeatureKey | "guardrailsPublicApi";
+export type FeatureKey = JevFeatureKey | "guardrailsPublicApi" | "systemOneFreeFallback";
 
 export type JevTestResult =
   | { ok: true; latencyMs: number }

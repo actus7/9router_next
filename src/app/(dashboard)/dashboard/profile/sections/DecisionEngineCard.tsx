@@ -103,8 +103,10 @@ interface DecisionEngineCardProps {
 
 export default function DecisionEngineCard({ settings, loading, engine }: DecisionEngineCardProps) {
   const isJev = settings.decisionEngine === "jev";
-  // Jev without any credential answers nothing: every call falls back silently.
-  const noKey = engine.hasTypesafeKey === false && engine.hasGatewayKey === false;
+  const freeFallback = settings.systemOneFreeFallback === true;
+  // Jev without any credential answers nothing: every call falls back silently,
+  // unless the keyless System One services are opted in.
+  const noKey = engine.hasTypesafeKey === false && engine.hasGatewayKey === false && !freeFallback;
 
   return (
     <Card id="decision-engine" className="scroll-mt-6">
@@ -141,6 +143,20 @@ export default function DecisionEngineCard({ settings, loading, engine }: Decisi
               <JevKeySection engine={engine}>
                 <JevTestStatus result={engine.testResult} />
               </JevKeySection>
+              <div className="mt-3 flex items-start sm:items-center justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-sm sm:text-base">{t("Free System One fallback")}</p>
+                  <p className="text-xs sm:text-sm text-text-muted">
+                    {t("With no key, or when Jev fails, ask the free Jev through OpenCode, then HAL-X (THX-01) and AI SENSE (clef). No account needed, but the text being judged, often the user's prompt, is sent to those services.")}
+                  </p>
+                </div>
+                <Switch
+                  aria-label={t("Free System One fallback")}
+                  checked={freeFallback}
+                  onCheckedChange={(checked) => engine.setFeature("systemOneFreeFallback", checked)}
+                  disabled={loading}
+                />
+              </div>
               {noKey ? (
                 <p className="mt-2 text-sm text-destructive">
                   {t("Jev is off until a key is saved: add a TypeSafe key or a Vercel AI Gateway connection above.")}

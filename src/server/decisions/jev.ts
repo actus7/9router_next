@@ -118,40 +118,105 @@ export async function getJevApiKey(): Promise<string | null> {
   return typeof key === "string" ? key.trim() : null;
 }
 
+/**
+ * Each System One service speaks its own dialect of the same request:
+ * - gateway: Vercel AI Gateway, `boolean` questions, model `typesafe-ai/jev`.
+ * - typesafe: TypeSafe direct, yes/no is `noul`, model `jev-latest`.
+ * - halx: HAL-X THX-01, keyless; the question text is `question`, not `instructions`.
+ * - aisense: AI SENSE clef, keyless; `noul` needs `criteria {true, false}` and
+ *   `state` must be an object.
+ * - opencode: the real Jev (`jev-1.13-free`), keyless through OpenCode Zen; the
+ *   TypeSafe dialect plus `Bearer public` and OpenCode's client headers
+ *   (decolua/9router's System One default).
+ * The keyless ones were checked live on 2026-11-28; OpenCode answered with
+ * `billing_source: "free"`.
+ */
+type JevDialect = "gateway" | "typesafe" | "halx" | "aisense" | "opencode";
+
 interface JevEndpoint {
   url: string;
-  apiKey: string;
-  direct: boolean;
+  apiKey: string | null;
+  dialect: JevDialect;
+  headers?: Record<string, string>;
 }
+
+// OpenCode first: it is Jev itself, the other two are different System One models.
+// HAL-X: 200 decisions/minute/IP. AI SENSE: 1,000 requests/UTC day and 60/minute/IP.
+const FREE_ENDPOINTS: readonly JevEndpoint[] = [
+  {
+    url: "https://opencode.ai/zen/v1/systemone",
+    apiKey: "public",
+    dialect: "opencode",
+    headers: { "x-opencode-client": "desktop", "User-Agent": "opencode/1.18.31" },
+  },
+  { url: "https://api.hal-x.ai/v1/systemone", apiKey: null, dialect: "halx" },
+  { url: "https://aisenseapi.com/services/v1/decide", apiKey: null, dialect: "aisense" },
+];
 
 /** Where a Jev call goes and with which key: the account's TypeSafe key wins over the gateway. */
 async function jevEndpoint(typesafeKey?: string): Promise<JevEndpoint | null> {
   // A failed read of the TypeSafe key must not take the gateway path down with it.
   const direct = typesafeKey ?? (await getTypesafeKey().catch(() => null));
-  if (direct) return { url: TYPESAFE_URL, apiKey: direct, direct: true };
+  if (direct) return { url: TYPESAFE_URL, apiKey: direct, dialect: "typesafe" };
   const gatewayKey = await getJevApiKey();
-  return gatewayKey ? { url: JEV_URL, apiKey: gatewayKey, direct: false } : null;
+  return gatewayKey ? { url: JEV_URL, apiKey: gatewayKey, dialect: "gateway" } : null;
+}
+
+async function freeFallbackEnabled(): Promise<boolean> {
+  try {
+    return (await cachedSettings()).systemOneFreeFallback === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The keyed endpoint first, then — only when the account opted in, and only for
+ * Jev itself — the keyless services. A model the caller picked by name is never
+ * answered by a different one.
+ */
+async function jevEndpoints(model: string, typesafeKey?: string): Promise<JevEndpoint[]> {
+  const keyed = await jevEndpoint(typesafeKey).catch(() => null);
+  const free = model === JEV_MODEL && !typesafeKey && (await freeFallbackEnabled()) ? FREE_ENDPOINTS : [];
+  return keyed ? [keyed, ...free] : [...free];
 }
 
 function modelFor(endpoint: JevEndpoint, model: string): string {
-  if (!endpoint.direct) return model;
+  if (endpoint.dialect === "halx") return "THX-01";
+  if (endpoint.dialect === "aisense") return "clef";
+  if (endpoint.dialect === "opencode") return "jev-1.13-free";
+  if (endpoint.dialect === "gateway") return model;
   const bare = model.replace(/^typesafe-ai\//, "");
   return bare === "jev" ? TYPESAFE_DEFAULT_MODEL : bare;
 }
 
-// TypeSafe's own API calls the yes/no question `noul`; the gateway says `boolean`.
-function questionsFor(endpoint: JevEndpoint, questions: Record<string, JevQuestion>): Record<string, unknown> {
-  if (!endpoint.direct) return questions;
-  return Object.fromEntries(
-    Object.entries(questions).map(([id, q]) => [id, q.type === "boolean" ? { ...q, type: "noul" } : q]),
-  );
+function questionFor(dialect: JevDialect, q: JevQuestion): Record<string, unknown> {
+  if (dialect === "gateway") return q;
+  const type = q.type === "boolean" ? "noul" : q.type;
+  if (dialect === "typesafe" || dialect === "opencode") return { ...q, type };
+  if (dialect === "halx") {
+    return { type, question: q.instructions, ...("criteria" in q ? { criteria: q.criteria } : {}) };
+  }
+  const criteria = q.type === "boolean" ? { true: "yes", false: "no" } : q.criteria;
+  return { type, instructions: q.instructions, criteria };
+}
+
+function bodyFor(endpoint: JevEndpoint, model: string, state: unknown, questions: Record<string, JevQuestion>): string {
+  const mapped = Object.fromEntries(Object.entries(questions).map(([id, q]) => [id, questionFor(endpoint.dialect, q)]));
+  const wireState = endpoint.dialect === "aisense" && typeof state === "string" ? { message: state } : state;
+  return JSON.stringify({ model: modelFor(endpoint, model), state: wireState, questions: mapped });
 }
 
 async function postJev(endpoint: JevEndpoint, model: string, state: unknown, questions: Record<string, JevQuestion>, timeoutMs: number): Promise<Response> {
   return fetch(endpoint.url, {
     method: "POST",
-    headers: { authorization: `Bearer ${endpoint.apiKey}`, "content-type": "application/json" },
-    body: JSON.stringify({ model: modelFor(endpoint, model), state, questions: questionsFor(endpoint, questions) }),
+    headers: {
+      ...(endpoint.apiKey ? { authorization: `Bearer ${endpoint.apiKey}` } : {}),
+      "content-type": "application/json",
+      ...endpoint.headers,
+    },
+    body: bodyFor(endpoint, model, state, questions),
+    redirect: "error",
     signal: AbortSignal.timeout(timeoutMs),
   });
 }
@@ -161,7 +226,9 @@ function isProbability(value: unknown): value is number {
 }
 
 function probabilityMap(value: unknown): Record<string, number> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  // AI SENSE answers a score's probabilities as an array indexed by level.
+  if (Array.isArray(value)) value = Object.fromEntries(value.map((p, i) => [String(i), p]));
+  if (!value || typeof value !== "object") return {};
   return Object.fromEntries(Object.entries(value).filter(([, p]) => isProbability(p))) as Record<string, number>;
 }
 
@@ -199,10 +266,28 @@ export async function evaluateJev<Q extends Record<string, JevQuestion>>(
   model: string = JEV_MODEL,
 ): Promise<{ [K in keyof Q]: JevAnswer } | null> {
   try {
-    const endpoint = await jevEndpoint();
-    if (!endpoint) return null;
     const boundedState = typeof state === "string" ? state.slice(0, MAX_STATE_CHARS) : state;
-    const response = await postJev(endpoint, model, boundedState, questions, timeoutMs);
+    // ponytail: endpoints share one deadline each, not a total budget; the list
+    // has at most four entries and the keyless ones answer in well under a second.
+    for (const endpoint of await jevEndpoints(model)) {
+      const answers = await askEndpoint(endpoint, model, boundedState, questions, timeoutMs);
+      if (answers) return answers as { [K in keyof Q]: JevAnswer };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function askEndpoint(
+  endpoint: JevEndpoint,
+  model: string,
+  state: unknown,
+  questions: Record<string, JevQuestion>,
+  timeoutMs: number,
+): Promise<Record<string, JevAnswer> | null> {
+  try {
+    const response = await postJev(endpoint, model, state, questions, timeoutMs);
     if (!response.ok) return null;
     const payload = (await response.json()) as { answers?: Record<string, unknown> };
     const answers: Record<string, JevAnswer> = {};
@@ -211,7 +296,7 @@ export async function evaluateJev<Q extends Record<string, JevQuestion>>(
       if (!parsed) return null;
       answers[id] = parsed;
     }
-    return answers as { [K in keyof Q]: JevAnswer };
+    return answers;
   } catch {
     return null;
   }
@@ -258,16 +343,20 @@ const PROBE_QUESTION = { ping: { type: "boolean", instructions: "Is this a greet
  */
 export async function probeJev(timeoutMs = 15_000, candidate?: { typesafeKey: string }): Promise<JevProbeResult> {
   // A candidate key is tried before it is saved (the card's TypeSafe form).
-  const endpoint = await jevEndpoint(candidate?.typesafeKey).catch(() => null);
+  // With no key, the keyless fallback (when opted in) is what the features use, so it is what gets tested.
+  const [endpoint] = await jevEndpoints(JEV_MODEL, candidate?.typesafeKey);
   if (!endpoint) return { ok: false, reason: "no_key", message: "No Jev key on this account: add a TypeSafe key or a Vercel AI Gateway connection." };
-  const apiKey = endpoint.apiKey;
+  // OpenCode's `public` is not a secret, and redacting the word would mangle messages.
+  const apiKey = endpoint.dialect === "opencode" ? null : endpoint.apiKey;
   const startedAt = Date.now();
   try {
     const response = await postJev(endpoint, JEV_MODEL, "hello", PROBE_QUESTION, timeoutMs);
     const payload = (await response.json().catch(() => ({}))) as { answers?: Record<string, unknown>; error?: { message?: string } };
     // The upstream message can quote the request; never hand the key back.
-    const message = String(payload?.error?.message || `HTTP ${response.status}`).replaceAll(apiKey, "***").slice(0, 300);
-    if (response.status === 401 || (endpoint.direct && response.status === 403)) return { ok: false, reason: "unauthorized", status: response.status, message };
+    const rawMessage = String(payload?.error?.message || `HTTP ${response.status}`);
+    const message = (apiKey ? rawMessage.replaceAll(apiKey, "***") : rawMessage).slice(0, 300);
+    const direct = endpoint.dialect === "typesafe";
+    if (response.status === 401 || (direct && response.status === 403)) return { ok: false, reason: "unauthorized", status: response.status, message };
     if (response.status === 403 && /free tier/i.test(message)) return { ok: false, reason: "free_tier", status: 403, message };
     if (!response.ok) return { ok: false, reason: "http", status: response.status, message };
     if (!parseAnswer(payload?.answers?.ping, PROBE_QUESTION.ping)) {
@@ -276,6 +365,6 @@ export async function probeJev(timeoutMs = 15_000, candidate?: { typesafeKey: st
     return { ok: true, latencyMs: Date.now() - startedAt };
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-    return { ok: false, reason: timedOut ? "timeout" : "http", message: timedOut ? "Jev did not answer in time." : endpoint.direct ? "Could not reach api.typesafe.ai." : "Could not reach the Vercel AI Gateway." };
+    return { ok: false, reason: timedOut ? "timeout" : "http", message: timedOut ? "Jev did not answer in time." : `Could not reach ${new URL(endpoint.url).host}.` };
   }
 }
