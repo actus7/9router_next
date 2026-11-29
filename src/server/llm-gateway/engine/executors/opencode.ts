@@ -110,6 +110,42 @@ export function stableOpencodeSessionId(credentials: Credentials | null | undefi
   return sessionId;
 }
 
+/** Drop a session id we minted (by value: a concurrent replacement survives). A client's own session is never in the store. */
+export function forgetOpencodeSession(sessionId: string | undefined): boolean {
+  if (!sessionId) return false;
+  let removed = false;
+  for (const [key, entry] of stableSessionStore) {
+    if (entry.sessionId === sessionId) { stableSessionStore.delete(key); removed = true; }
+  }
+  return removed;
+}
+
+// Total attempts (first + retries) and backoff for the free lane's overload
+// 429: 800+1600+2400+3200+4000×3 ≈ 20s, the length of a live burst.
+const OVERLOAD_ATTEMPTS = 8;
+const OVERLOAD_BASE_MS = 800;
+const OVERLOAD_MAX_MS = 4000;
+
+async function classifyRejection(response: Response | undefined): Promise<"overload" | "session" | null> {
+  const status = response?.status;
+  if (status === 403) return "session";
+  if (status !== 429) return null;
+  try {
+    return /overloaded/i.test(await response!.clone().text()) ? "overload" : "session";
+  } catch {
+    return "session";
+  }
+}
+
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const onAbort = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 interface OpencodeHeaderOpts {
   rawHeaders?: Record<string, unknown> | null;
   credentials?: Credentials | null;
@@ -233,9 +269,27 @@ export class OpenCodeExecutor extends BaseExecutor {
   }
 
   // The free gate keys on the TLS ClientHello, so the direct leg goes through
-  // the impersonating client. A configured proxy still wins (and is refused).
+  // the impersonating client, and a configured proxy rides that same client.
+  //
+  // The free lane sheds load with 429 "The inference service is overloaded"
+  // even past the gates, in bursts of ~20s; the official CLI retries it. Any
+  // other 429/403 can mean the session id is spent or flagged, and keeping it
+  // fails every later request the same way, so ours is dropped (decolua/9router
+  // 989b1ee). The 429 body is read from a clone: a non-retryable one still
+  // reaches the caller intact.
   async execute(args: ExecuteArgs) {
-    return super.execute({ ...args, directFetch: opencodeTlsFetch });
+    for (let attempt = 1; ; attempt++) {
+      const result = await super.execute({ ...args, directFetch: opencodeTlsFetch });
+      const rejection = await classifyRejection(result?.response);
+      if (rejection === "session") {
+        forgetOpencodeSession((result.headers as Record<string, string> | undefined)?.["x-opencode-session"]);
+        return result;
+      }
+      if (rejection !== "overload" || attempt >= OVERLOAD_ATTEMPTS || args.signal?.aborted) return result;
+      void result.response.body?.cancel().catch(() => undefined);
+      await sleep(Math.min(OVERLOAD_BASE_MS * attempt, OVERLOAD_MAX_MS) + Math.random() * 250, args.signal);
+      if (args.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+    }
   }
 
   buildUrl(model: string) {

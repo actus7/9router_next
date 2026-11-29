@@ -62,10 +62,18 @@ export class OpencodeTlsUnavailableError extends Error {
 
 // A transport, not a session: it pools connections and caches TLS sessions but
 // keeps no cookie jar, so one account's Set-Cookie never rides on another's call.
-let clientPromise: Promise<WreqClient> | null = null;
+// One per proxy URL (credentials included: rotating proxies tell sessions apart
+// by the user), bounded like the undici proxy dispatchers.
+const MAX_TRANSPORTS = 8;
+const DIRECT_KEY = "direct";
+const clients = new Map<string, Promise<WreqClient>>();
 
-function loadClient(): Promise<WreqClient> {
-  clientPromise ??= (async () => {
+function loadClient(proxyUrl?: string): Promise<WreqClient> {
+  const key = proxyUrl || DIRECT_KEY;
+  const cached = clients.get(key);
+  if (cached) return cached;
+  if (clients.size >= MAX_TRANSPORTS) clients.delete(clients.keys().next().value as string);
+  const promise = (async () => {
     // Indirected so the bundler leaves the native module to the runtime
     // (it is also in next.config serverExternalPackages).
     const pkg = "wreq-js";
@@ -76,23 +84,27 @@ function loadClient(): Promise<WreqClient> {
     if (typeof wreq.createTransport !== "function" || typeof wreq.fetch !== "function") {
       throw new Error("wreq-js has no createTransport/fetch");
     }
-    const transport = await wreq.createTransport({ emulation: { tlsOptions: { cipherList: OPENCODE_CIPHER_LIST } } });
+    const transport = await wreq.createTransport({
+      emulation: { tlsOptions: { cipherList: OPENCODE_CIPHER_LIST } },
+      ...(proxyUrl ? { proxy: proxyUrl } : {}),
+    });
     return { transport, fetch: wreq.fetch };
   })().catch((error: unknown) => {
-    clientPromise = null;
+    clients.delete(key);
     throw error;
   });
-  return clientPromise;
+  clients.set(key, promise);
+  return promise;
 }
 
 /**
  * Fetch through the impersonated-TLS transport. Returns a native Response whose
  * body is the live stream, so SSE consumers keep working unchanged.
  */
-export async function opencodeTlsFetch(url: string, init: RequestInit = {}): Promise<Response> {
+export async function opencodeTlsFetch(url: string, init: RequestInit = {}, proxyUrl?: string): Promise<Response> {
   let client: WreqClient;
   try {
-    client = await loadClient();
+    client = await loadClient(proxyUrl);
   } catch (error) {
     throw new OpencodeTlsUnavailableError(
       `wreq-js unavailable (${error instanceof Error ? error.message : "unknown"}): the OpenCode free tier refuses Node's TLS handshake without it`,
@@ -115,5 +127,8 @@ export async function opencodeTlsFetch(url: string, init: RequestInit = {}): Pro
   if (body === null) void res.body?.cancel().catch(() => undefined);
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
+
+// proxyAwareFetch hands a configured proxy to this transport instead of undici's.
+opencodeTlsFetch.proxyCapable = true;
 
 export const __test__ = { OPENCODE_CIPHER_LIST };

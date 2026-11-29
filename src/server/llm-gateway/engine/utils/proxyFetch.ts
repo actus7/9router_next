@@ -211,8 +211,12 @@ function isAbortError(error: unknown): boolean {
     || err?.code === "ABORT_ERR" || err?.cause?.code === "ABORT_ERR";
 }
 
-/** Transport for the direct (no proxy) leg — an executor whose upstream gates on the TLS handshake brings its own. */
-export type DirectFetch = (url: string, init: RequestInit) => Promise<Response>;
+/**
+ * Transport for the direct (no proxy) leg — an executor whose upstream gates on
+ * the TLS handshake brings its own. One marked `proxyCapable` also carries the
+ * proxy itself: undici's ProxyAgent would put Node's TLS back on the wire.
+ */
+export type DirectFetch = ((url: string, init: RequestInit, proxyUrl?: string) => Promise<Response>) & { proxyCapable?: boolean };
 
 export async function proxyAwareFetch(url: string | URL, fetchOptions: RequestInit & { dispatcher?: unknown; directFetch?: DirectFetch } = {}, proxyOptions: ProxyOptions | null = null): Promise<Response> {
   const { directFetch, ...rest } = fetchOptions;
@@ -245,6 +249,7 @@ export async function proxyAwareFetch(url: string | URL, fetchOptions: RequestIn
 
   if (proxyUrl) {
     try {
+      if (directFetch?.proxyCapable) return await directFetch(targetUrl, options, proxyUrl);
       const dispatcher = await getDispatcher(proxyUrl);
       return await dispatcherFetch(url, options, dispatcher);
     } catch (proxyError: unknown) {
