@@ -48,6 +48,11 @@ import { ZenmuxFreeExecutor } from "./zenmux-free";
 import { TheOldLLMExecutor } from "./theoldllm";
 import { CloudflareAIExecutor } from "./cloudflare-ai";
 import { OpenCodeGoExecutor } from "./opencode-go";
+import { JamaiExecutor } from "./jamai";
+import { MoondreamExecutor } from "./moondream";
+import { NovaiExecutor } from "./novai";
+import { OnomeoExecutor } from "./onomeo";
+import { SailExecutor } from "./sail";
 import { getPluginExecutor, hasPluginExecutor } from "@/server/plugin-core/pluginRegistry";
 
 const executors = {
@@ -108,6 +113,12 @@ const executors = {
   "cloudflare-ai": new CloudflareAIExecutor(),
   "opencode-go": new OpenCodeGoExecutor(),
   ocg: new OpenCodeGoExecutor(), // Alias for opencode-go
+  // Ported from freellmapi (2026-11-28).
+  jamai: new JamaiExecutor(),
+  moondream: new MoondreamExecutor(),
+  novai: new NovaiExecutor(),
+  onomeo: new OnomeoExecutor(),
+  sail: new SailExecutor(),
 };
 
 export { executors };

@@ -38,10 +38,15 @@ export async function synthesizeViaConfig(provider: string, text: string, model:
   const apiKey = credentials?.apiKey as string;
   if (cfg.authType !== "none" && !apiKey) throw new Error(`${provider} API key required`);
   const { PROVIDER_MODELS } = await import("../../config/providerModels");
-  const ttsModels = ((PROVIDER_MODELS[provider] || []) as Array<{ id?: string; kind?: string; type?: string }>).filter(m => (m.kind || m.type) === "tts");
+  // ttsConfig.models is the declared speech list for providers that have no chat/models array (aws-polly).
+  const declared = (cfg.models as Array<{ id?: string }> | undefined) ?? [];
+  const ttsModels = declared.length
+    ? declared
+    : ((PROVIDER_MODELS[provider] || []) as Array<{ id?: string; kind?: string; type?: string }>).filter(m => (m.kind || m.type) === "tts");
   const defaultModel = ttsModels[0]?.id || "";
   const { modelId, voiceId } = parseModelVoice(model, defaultModel, "", ttsModels);
-  return handler({ baseUrl: cfg.baseUrl as string, apiKey, text, modelId, voiceId });
+  const providerSpecificData = credentials?.providerSpecificData as Record<string, unknown> | undefined;
+  return handler({ baseUrl: cfg.baseUrl as string, apiKey, text, modelId, voiceId, providerSpecificData });
 }
 
 // Voice fetchers (used by /api/media-providers/tts/voices route)

@@ -3,6 +3,7 @@ import { getDefaultModel, PROVIDERS, resolveQoderCredentials, resolveQoderModels
 import { openaiToCommandCodeRequest } from "@/server/llm-gateway/translator";
 import { buildOpencodeZenProbeRequest } from "@/server/llm-gateway/engine/executors/opencode";
 import { opencodeGoValidationSession } from "@/server/llm-gateway/engine/executors/opencode-go";
+import { validateJamaiKey } from "@/server/llm-gateway/engine/executors/jamai";
 import { providerValidateFetch } from "./providerValidateFetch";
 import {
   validateByConfigUrl,
@@ -177,6 +178,10 @@ export async function validateProviderKey(
       // Returns 401 for invalid key, 200 for valid, 400 for malformed
       return { ok: res.status === 200 || res.status === 400, error: null };
     }
+
+    // One credential, two values (proj_…:jamai_pat_…): the generic bearer probe always 401s.
+    case "jamai":
+      return validateJamaiKey(apiKey);
 
     case "vertex":
     case "vertex-partner":

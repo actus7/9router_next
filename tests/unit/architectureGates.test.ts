@@ -28,6 +28,10 @@ const justifiedLargeFileCeilings: Record<string, number> = {
   // Declarative table list read by syncSchema(): data, not logic, and splitting
   // it would scatter one schema across files (docs/CONVENTIONS.md, "Tamanho de arquivo").
   "lib/db/schema.ts": 680,
+  // One static import per provider plus the REGISTRY array: generated data the
+  // conventions exempt from the size rule (docs/CONVENTIONS.md, "Tamanho de arquivo").
+  // Growth beyond this ceiling is a new provider batch worth a second look.
+  "server/llm-gateway/engine/providers/registry/index.ts": 640,
 };
 
 /**

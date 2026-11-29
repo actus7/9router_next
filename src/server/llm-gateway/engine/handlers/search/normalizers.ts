@@ -4,6 +4,8 @@
  * Each normalizer maps a provider-specific response into the unified SearchResult shape.
  */
 
+import { makeExtraNormalizers } from "./extraProviders";
+
 /** Build a unified SearchResult object. */
 function makeResult(providerId: string, item: Record<string, unknown>, idx: number, now: string): Record<string, unknown> {
   const url = (item.url || "") as string;
@@ -234,6 +236,7 @@ const NORMALIZERS: Record<string, (data: Record<string, unknown>, query: string,
   "youcom": normalizeYouCom,
   "anysearch": normalizeAnysearch,
   "context7": normalizeContext7,
+  ...makeExtraNormalizers(makeResult),
 };
 
 /**

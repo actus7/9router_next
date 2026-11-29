@@ -3,6 +3,8 @@ import createOpenAIEmbeddingAdapter from "./openai";
 import gemini from "./gemini";
 import openaiCompatNode from "./openaiCompatNode";
 import nomic from "./nomic";
+import roboflow from "./roboflow";
+import pinecone from "./pinecone";
 
 const OPENAI_COMPAT_PROVIDERS = [
   "openai", "openrouter", "mistral", "voyage-ai", "fireworks",
@@ -22,6 +24,8 @@ const ADAPTERS: Record<string, EmbeddingAdapter> = {
   gemini: gemini as unknown as EmbeddingAdapter,
   google_ai_studio: gemini as unknown as EmbeddingAdapter,
   nomic: nomic as unknown as EmbeddingAdapter,
+  roboflow: roboflow as unknown as EmbeddingAdapter,
+  pinecone: pinecone as unknown as EmbeddingAdapter,
 };
 
 export function getEmbeddingAdapter(provider: string): EmbeddingAdapter | null {

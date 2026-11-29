@@ -151,12 +151,16 @@ async function handleSingleProviderSearch(body: Record<string, unknown>, provide
   };
 
   if (resolvedProvider?.noAuth) {
-    log.info("AUTH", `\x1b[32m${providerId} no-auth mode\x1b[0m`);
+    // The key is optional, not ignored: an account that connected one gets the
+    // keyed (higher-limit) API; everyone else gets the anonymous one.
+    const optional = await getProviderCredentials(providerId).catch(() => null);
+    const credentials = optional && !optional.allRateLimited ? optional : null;
+    log.info("AUTH", `\x1b[32m${providerId} ${credentials ? "optional key" : "no-auth mode"}\x1b[0m`);
     const result = await handleSearchCore({
       body: coreBody,
       provider: resolvedProvider as unknown as Parameters<typeof handleSearchCore>[0]["provider"],
       providerConfig,
-      credentials: null as unknown as Record<string, unknown>,
+      credentials: credentials as unknown as Record<string, unknown>,
       log: log as unknown as Parameters<typeof handleSearchCore>[0]["log"]
     }) as unknown as Record<string, unknown>;
     if (result.success) return result.response as Response;

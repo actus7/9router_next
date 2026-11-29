@@ -5,6 +5,7 @@
  */
 
 import { assertPublicUrl } from "../../host/ssrf";
+import { EXTRA_BUILDERS } from "./extraProviders";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -349,6 +350,7 @@ const BUILDERS: Record<string, (config: SearchProviderConfig, params: SearchRequ
   "youcom": buildYouComRequest,
   "anysearch": buildAnysearchRequest,
   "context7": buildContext7Request,
+  ...EXTRA_BUILDERS,
 };
 
 /**

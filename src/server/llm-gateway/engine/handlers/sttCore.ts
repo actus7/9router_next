@@ -1,5 +1,6 @@
 import { createErrorResult } from "../utils/error";
 import { HTTP_STATUS } from "../config/runtimeConfig";
+import { transcribeSpeechFlow } from "./sttSpeechflow";
 
 // Build auth headers from sttConfig + token
 function buildAuthHeaders(cfg: Record<string, unknown>, token: string | null): Record<string, string> {
@@ -195,6 +196,10 @@ export async function handleSttCore({ provider, model, formData, credentials, st
       case "nvidia-asr":      return await transcribeNvidia(cfg, file, model, token);
       case "huggingface-asr": return await transcribeHuggingFace(cfg, file, model, token);
       case "gemini-stt":      return await transcribeGemini(cfg, file, model, token, formData);
+      case "speechflow": {
+        const lang = formData.get("language");
+        return jsonResponse(await transcribeSpeechFlow(file, model, token, typeof lang === "string" ? lang : "en"));
+      }
       default:                return await transcribeOpenAICompatible(cfg, file, model, token, formData);
     }
   } catch (err: unknown) {

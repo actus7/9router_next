@@ -2,6 +2,7 @@
 // Each handler accepts { baseUrl, apiKey, text, modelId, voiceId } and returns { base64, format }.
 import { responseToBase64, throwUpstreamError } from "./_base";
 import minimaxTts from "./minimax";
+import { FREELLMAPI_FORMAT_HANDLERS } from "./freellmapiFormats";
 
 interface TtsHandlerParams {
   baseUrl: string;
@@ -9,6 +10,7 @@ interface TtsHandlerParams {
   text: string;
   modelId?: string;
   voiceId?: string;
+  providerSpecificData?: Record<string, unknown>;
 }
 
 // Hyperbolic: POST { text } → { audio: base64 }
@@ -194,4 +196,5 @@ export const FORMAT_HANDLERS: Record<string, (params: TtsHandlerParams) => Promi
   openai: openaiCompat,
   "minimax-tts": minimaxTts as (params: TtsHandlerParams) => Promise<{ base64: string; format: string }>,
   "fish-audio": fishAudio,
+  ...FREELLMAPI_FORMAT_HANDLERS,
 };

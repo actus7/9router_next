@@ -61,6 +61,8 @@ const nextConfig: NextConfig = {
       { source: "/responses", destination: "/api/v1/responses" },
       { source: "/v1beta/:path*", destination: "/api/v1beta/:path*" },
       { source: "/v1beta", destination: "/api/v1beta" },
+      // Stateless MCP server for MCP clients (Claude Code, Cursor, ChatGPT connectors).
+      { source: "/mcp", destination: "/api/mcp" },
       { source: "/v1/:path*", destination: "/api/v1/:path*" },
       { source: "/v1", destination: "/api/v1" }
     ];

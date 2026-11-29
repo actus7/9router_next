@@ -9,7 +9,7 @@
     "/v1/:path* -> /api/v1/:path*",
     "/v1 -> /api/v1"
   ],
-  "totalRoutes": 158,
+  "totalRoutes": 165,
   "routes": [
     {
       "path": "//api/accent-color",
@@ -322,6 +322,15 @@
       "path": "//api/locale",
       "methods": [
         "POST"
+      ],
+      "runtime": "nodejs"
+    },
+    {
+      "path": "//api/mcp",
+      "methods": [
+        "GET",
+        "POST",
+        "DELETE"
       ],
       "runtime": "nodejs"
     },
@@ -1059,6 +1068,27 @@
       "runtime": "nodejs"
     },
     {
+      "path": "//api/v1/completions",
+      "methods": [
+        "POST"
+      ],
+      "runtime": "nodejs"
+    },
+    {
+      "path": "//api/v1/decisions",
+      "methods": [
+        "POST"
+      ],
+      "runtime": "nodejs"
+    },
+    {
+      "path": "//api/v1/decisions/models",
+      "methods": [
+        "GET"
+      ],
+      "runtime": "nodejs"
+    },
+    {
       "path": "//api/v1/embeddings",
       "methods": [
         "POST",
@@ -1115,6 +1145,20 @@
       "runtime": "nodejs"
     },
     {
+      "path": "//api/v1/moderations",
+      "methods": [
+        "POST"
+      ],
+      "runtime": "nodejs"
+    },
+    {
+      "path": "//api/v1/rerank",
+      "methods": [
+        "POST"
+      ],
+      "runtime": "nodejs"
+    },
+    {
       "path": "//api/v1/responses",
       "methods": [
         "POST",
@@ -1135,6 +1179,13 @@
       "methods": [
         "POST",
         "OPTIONS"
+      ],
+      "runtime": "nodejs"
+    },
+    {
+      "path": "//api/v1/systemone",
+      "methods": [
+        "POST"
       ],
       "runtime": "nodejs"
     },

@@ -191,7 +191,6 @@ import p205 from "./qwen-cloud-token-plan";
 import p206 from "./regolo";
 import p207 from "./sarvam";
 import p208 from "./sensenova";
-import p447 from "./sensenova-intl";
 import p209 from "./speka";
 import p210 from "./stepfun";
 import p211 from "./sumopod";
@@ -273,6 +272,55 @@ import p308 from "./v0-vercel-web";
 import p309 from "./adobe-firefly";
 import p310 from "./zenmux-free";
 import p311 from "./theoldllm";
+// Ported from freellmapi on 2026-11-28 (OpenAI-compatible, discovered catalogs).
+import p400 from "./apinex";
+import p401 from "./beatapi";
+import p402 from "./blaze";
+import p403 from "./blockrun";
+import p404 from "./clod";
+import p405 from "./dreamprompting";
+import p406 from "./experiential";
+import p407 from "./freeinference";
+import p408 from "./freemodel";
+import p409 from "./gizmo";
+import p410 from "./inferbase";
+import p411 from "./iteracompute";
+import p412 from "./kiosapi";
+import p413 from "./llmtr";
+import p414 from "./logfare";
+import p415 from "./lucidity";
+import p416 from "./meldport";
+import p417 from "./nabh";
+import p418 from "./nutrient";
+import p419 from "./plugsky";
+import p420 from "./router9";
+import p421 from "./septor";
+import p422 from "./silvr";
+import p423 from "./simplellm";
+import p424 from "./waterfall";
+import p425 from "./zro";
+import p426 from "./radeon";
+import p427 from "./powertokens";
+import p428 from "./cheapllm";
+import p429 from "./parallel";
+import p430 from "./keenable";
+import p431 from "./serpsearch";
+import p432 from "./outcrawl";
+import p433 from "./tinyfish";
+import p434 from "./aclide";
+import p435 from "./jamai";
+import p436 from "./moondream";
+import p437 from "./onomeo";
+import p438 from "./novai";
+import p439 from "./sail";
+import p440 from "./speechify";
+import p441 from "./rime";
+import p442 from "./roboflow";
+import p443 from "./speechflow";
+import p444 from "./typecast";
+import p445 from "./freetts";
+import p446 from "./pinecone";
+import p447 from "./sensenova-intl";
 
 const REGISTRY: RegistryEntry[] = [
   p0,
@@ -464,7 +512,6 @@ const REGISTRY: RegistryEntry[] = [
   p206,
   p207,
   p208,
-  p447,
   p209,
   p210,
   p211,
@@ -546,6 +593,11 @@ const REGISTRY: RegistryEntry[] = [
   p309,
   p310,
   p311,
+  p400, p401, p402, p403, p404, p405, p406, p407, p408, p409,
+  p410, p411, p412, p413, p414, p415, p416, p417, p418, p419,
+  p420, p421, p422, p423, p424, p425, p426, p427, p428, p429,
+  p430, p431, p432, p433, p434, p435, p436, p437, p438, p439, p440, p441, p442, p443,
+  p444, p445, p446, p447,
 ];
 
 export default REGISTRY;
