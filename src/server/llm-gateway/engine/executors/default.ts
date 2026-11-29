@@ -1,4 +1,5 @@
-import { BaseExecutor } from "./base";
+import { BaseExecutor, type ExecuteArgs } from "./base";
+import { wantsGeminiLongDecode, withGeminiLongDecode } from "../utils/geminiLongDecode";
 import { assertProviderEndpointAllowed } from "@/server/security/providerEndpoint";
 import { PROVIDERS, PROVIDER_OAUTH } from "../config/providers";
 import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE, selectAnthropicBeta } from "../providers/shared";
@@ -77,6 +78,18 @@ const REFRESH_GRANTS: Record<string, { encoding: string; url: () => string; para
 export class DefaultExecutor extends BaseExecutor {
   constructor(provider: string) {
     super(provider, PROVIDERS[provider] || PROVIDERS.openai);
+  }
+
+  // Gemini 4 long decode: a gemini-format request asking for more than one hop's output
+  // re-sends the same body with the top-level continuationToken until the model finishes.
+  override async execute(args: ExecuteArgs) {
+    const result = await super.execute(args);
+    if (this.config.format !== "gemini" || !result.response.ok) return result;
+    const transformed = result.transformedBody as { generationConfig?: unknown } | undefined;
+    if (!wantsGeminiLongDecode(this.provider, args.model, transformed?.generationConfig)) return result;
+    const nextHop = async (continuationToken: string) =>
+      (await super.execute({ ...args, body: { ...args.body, continuationToken } })).response;
+    return withGeminiLongDecode(result, { stream: args.stream, nextHop, signal: args.signal, log: args.log });
   }
 
   transformRequest(model: string, body: Record<string, unknown>, _stream?: boolean, _credentials?: Credentials) {

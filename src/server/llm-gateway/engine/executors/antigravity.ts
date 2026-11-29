@@ -19,6 +19,8 @@ import { judgeUpstreamError } from "../services/accountFallback";
 import type { ErrorJudgement } from "../host/errorJudge";
 import type { Credentials, Logger, RefreshResult } from "../services/types";
 import { AG_DECOY_TOOLS } from "./antigravityDecoyTools";
+import { isImageModel, parseImageConfig } from "./antigravityImageModel";
+import { GEMINI_LONG_DECODE_MAX_OUTPUT, supportsGeminiLongDecode, wantsGeminiLongDecode, withGeminiLongDecode } from "../utils/geminiLongDecode";
 
 // Sanitize function name: Gemini requires [a-zA-Z_][a-zA-Z0-9_.:\-]{0,63}
 function sanitizeFunctionName(name: string) {
@@ -65,40 +67,6 @@ const ANTIGRAVITY_REQUEST_BLACKLIST = [
 const stripBlacklisted = (obj: Record<string, unknown>) => {
   for (const key of ANTIGRAVITY_REQUEST_BLACKLIST) delete obj[key];
 };
-
-// Image generation model name patterns
-const IMAGE_MODEL_PATTERNS = [
-  /image/i,
-  /imagen/i,
-  /image-generation/i,
-];
-
-// Detect if a model is an image generation model
-function isImageModel(model: string) {
-  if (!model) return false;
-  return IMAGE_MODEL_PATTERNS.some(p => p.test(model));
-}
-
-// Parse aspect ratio / resolution from model name suffixes
-// e.g. "gemini-3.1-flash-image-16x9" -> { aspectRatio: "16:9" }
-// e.g. "gemini-3.1-flash-image-1024x768" -> { aspectRatio: "4:3" }
-function parseImageConfig(model: string) {
-  const config: { aspectRatio: string } = { aspectRatio: "1:1" };
-  const resMatch = model.match(/(\d+)x(\d+)$/);
-  if (resMatch) {
-    const w = parseInt(resMatch[1]);
-    const h = parseInt(resMatch[2]);
-    if (w <= 16 && h <= 16) {
-      config.aspectRatio = `${w}:${h}`;
-    } else {
-      // Resolution like 1024x768 — derive aspect ratio
-      const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
-      const d = gcd(w, h);
-      config.aspectRatio = `${w/d}:${h/d}`;
-    }
-  }
-  return config;
-}
 
 function uuidFromSeed(seed: string) {
   const bytes = crypto.createHash("sha256").update(String(seed || "antigravity")).digest().subarray(0, 16);
@@ -152,14 +120,26 @@ export class AntigravityExecutor extends BaseExecutor {
   // user turn, so a new fingerprint costs one extra round trip instead of failing every request.
   // Image requests never send systemInstruction, so there is nothing to move for them.
   override async execute(args: ExecuteArgs) {
-    const result = await super.execute(args);
-    if (result.response.status !== HTTP_STATUS.RATE_LIMITED || isImageModel(args.model)) return result;
+    let result = await super.execute(args);
+    if (result.response.status === HTTP_STATUS.RATE_LIMITED && !isImageModel(args.model)) {
+      const moved = moveSystemInstructionToContents(args.body);
+      if (moved && isAntigravityPromptRejection(result.response.status, await readBodyOnce(result.response))) {
+        args.log?.warn?.("ANTIGRAVITY", "System prompt rejected (fingerprinted third-party text not in ANTIGRAVITY_PROMPT_REWRITES); retrying with it in the first user turn");
+        args = { ...args, body: moved };
+        result = await super.execute(args);
+      }
+    }
+    if (!result.response.ok) return result;
 
-    const moved = moveSystemInstructionToContents(args.body);
-    if (!moved || !isAntigravityPromptRejection(result.response.status, await readBodyOnce(result.response))) return result;
-
-    args.log?.warn?.("ANTIGRAVITY", "System prompt rejected (fingerprinted third-party text not in ANTIGRAVITY_PROMPT_REWRITES); retrying with it in the first user turn");
-    return super.execute({ ...args, body: moved });
+    // Gemini 4 long decode: Cloud Code takes the token inside the envelope (request.continuationToken).
+    const finalBody = result.transformedBody as { model?: string; request?: { generationConfig?: unknown } } | undefined;
+    if (!wantsGeminiLongDecode(this.provider, finalBody?.model || args.model, finalBody?.request?.generationConfig)) return result;
+    const hopArgs = args;
+    const nextHop = async (continuationToken: string) => {
+      const request = { ...(hopArgs.body?.request as Record<string, unknown> | undefined), continuationToken };
+      return (await super.execute({ ...hopArgs, body: { ...hopArgs.body, request } })).response;
+    };
+    return withGeminiLongDecode(result, { stream: args.stream, nextHop, signal: args.signal, log: args.log });
   }
 
   transformRequest(model: string, body: Record<string, unknown>, stream: boolean, credentials: Credentials) {
@@ -301,8 +281,12 @@ export class AntigravityExecutor extends BaseExecutor {
     }
 
     const generationConfig = { ...((requestWithoutTools.generationConfig || {}) as Record<string, unknown>) };
-    if ((generationConfig.maxOutputTokens as number) > MAX_ANTIGRAVITY_OUTPUT_TOKENS) {
-      generationConfig.maxOutputTokens = MAX_ANTIGRAVITY_OUTPUT_TOKENS;
+    // Long-decode models (Hydrogen accepts up to 1M live) keep the client's budget; others stay capped.
+    const outputCap = supportsGeminiLongDecode(this.provider, (body.model as string) || model)
+      ? GEMINI_LONG_DECODE_MAX_OUTPUT
+      : MAX_ANTIGRAVITY_OUTPUT_TOKENS;
+    if ((generationConfig.maxOutputTokens as number) > outputCap) {
+      generationConfig.maxOutputTokens = outputCap;
     }
 
     const transformedRequest: Record<string, unknown> = {
