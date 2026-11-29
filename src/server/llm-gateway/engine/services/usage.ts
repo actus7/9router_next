@@ -16,6 +16,8 @@ import { getKimiUsage } from "./usage/kimi";
 import { getDeepseekUsage } from "./usage/deepseek";
 import { getSyntheticUsage } from "./usage/synthetic";
 import { getClinepassUsage } from "./usage/clinepass";
+import { getDeepRelayUsage } from "./usage/deeprelay";
+import { getOpenDesignUsage } from "./usage/opendesign";
 import { resolveQoderCredentials } from "./qoderModels";
 import {
   getIflowUsage,
@@ -76,6 +78,10 @@ const USAGE_HANDLERS: Record<string, (c: UsageContext) => Promise<unknown>> = {
   deepseek: (c: UsageContext) => getDeepseekUsage(c.apiKey, c.proxyOptions),
   synthetic: (c: UsageContext) => getSyntheticUsage(c.apiKey, c.proxyOptions),
   clinepass: (c: UsageContext) => getClinepassUsage(c.accessToken, c.apiKey, c.proxyOptions),
+  deeprelay: (c: UsageContext) => getDeepRelayUsage(c.apiKey, c.proxyOptions),
+  // OpenDesign Go reads quota with the control-plane key from providerSpecificData, never the
+  // runtime apiKey (sk-amr cannot see quota).
+  "opendesign-go": (c: UsageContext) => getOpenDesignUsage({ providerSpecificData: c.providerSpecificData, proxyOptions: c.proxyOptions }),
 };
 
 export async function getUsageForProvider(connection: UsageConnection, proxyOptions: unknown = null, options: UsageOptions = {}): Promise<unknown> {

@@ -176,6 +176,10 @@ const PROVIDER_MODELS_STATIC_ENTRIES: Record<string, Record<string, unknown>> = 
   wandb: createOpenAIModelsConfig("https://api.inference.wandb.ai/v1/models"),
   // Pioneer's API host moved to Fastino; the listing is public, the key rides x-api-key.
   pioneer: { ...createOpenAIModelsConfig("https://api.fastino.ai/v1/models"), authHeader: "x-api-key", authPrefix: "" },
+  // Key-scoped listings: the catalogue depends on the key, so nothing is shipped.
+  // OpenDesign's /v1/models needs the runtime key (sk-amr), which the connection supplies.
+  "opendesign-go": createOpenAIModelsConfig("https://amr-link.open-design.ai/v1/models"),
+  deeprelay: createOpenAIModelsConfig("https://api.deeprelay.ai/v1/models"),
 };
 
 export const PROVIDER_MODELS_CONFIG: Record<string, Record<string, unknown>> = {

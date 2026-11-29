@@ -6,6 +6,7 @@ import {
   updateProviderConnection,
   deleteProviderConnection,
 } from "@/models";
+import { withoutControlSecrets } from "@/lib/providerNormalization";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -83,7 +84,7 @@ export async function GET(request: NextRequest, { params }: RouteContext): Promi
     }
 
     // Hide sensitive fields
-    const result = { ...connection };
+    const result = withoutControlSecrets({ ...connection });
     delete result.apiKey;
     delete result.accessToken;
     delete result.refreshToken;
@@ -173,7 +174,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
     const updated = await updateProviderConnection(id, updateData);
 
     // Hide sensitive fields
-    const result = { ...updated };
+    const result = withoutControlSecrets({ ...updated });
     delete result.apiKey;
     delete result.accessToken;
     delete result.refreshToken;

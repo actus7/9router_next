@@ -321,6 +321,8 @@ import p444 from "./typecast";
 import p445 from "./freetts";
 import p446 from "./pinecone";
 import p447 from "./sensenova-intl";
+import p448 from "./opendesign-go";
+import p449 from "./deeprelay";
 
 const REGISTRY: RegistryEntry[] = [
   p0,
@@ -598,6 +600,7 @@ const REGISTRY: RegistryEntry[] = [
   p420, p421, p422, p423, p424, p425, p426, p427, p428, p429,
   p430, p431, p432, p433, p434, p435, p436, p437, p438, p439, p440, p441, p442, p443,
   p444, p445, p446, p447,
+  p448, p449,
 ];
 
 export default REGISTRY;

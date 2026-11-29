@@ -13,7 +13,7 @@ import {
 } from "@/models";
 import { APIKEY_PROVIDERS } from "@/shared/constants/config";
 import { AI_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, isCustomEmbeddingProvider } from "@/shared/constants/providers";
-import { normalizeProviderId, normalizeProviderSpecificData } from "@/lib/providerNormalization";
+import { normalizeProviderId, normalizeProviderSpecificData, withoutControlSecrets } from "@/lib/providerNormalization";
 
 
 interface ProxyConfigResult {
@@ -99,14 +99,14 @@ export async function GET(): Promise<NextResponse> {
       const name = isCompatible
         ? (c.name || nodeNameMap[c.provider as string] || (c.providerSpecificData as Record<string, unknown>)?.nodeName || c.provider)
         : c.name;
-      return {
+      return withoutControlSecrets({
         ...c,
         name,
         apiKey: undefined,
         accessToken: undefined,
         refreshToken: undefined,
         idToken: undefined,
-      };
+      });
     });
 
     // A member reads this list for the chat's model picker and nothing else.
@@ -231,7 +231,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
 
     // Hide sensitive fields
-    const result = { ...newConnection };
+    const result = withoutControlSecrets({ ...newConnection });
     delete result.apiKey;
 
     return NextResponse.json({ connection: result }, { status: 201 });

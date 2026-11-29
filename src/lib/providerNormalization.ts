@@ -31,6 +31,18 @@ export function normalizeProviderId(provider: string): string {
   return nameMatches.length === 1 ? nameMatches[0].id : trimmed;
 }
 
+/**
+ * Drops credentials that live inside providerSpecificData before a connection
+ * leaves the API. The OpenDesign control key reads quota on another host; like
+ * the apiKey it must never be sent back to a browser. Non-mutating.
+ */
+export function withoutControlSecrets<T extends object>(connection: T): T {
+  const psd = (connection as { providerSpecificData?: unknown }).providerSpecificData;
+  if (!psd || typeof psd !== "object" || !("opendesignControlKey" in psd)) return connection;
+  const { opendesignControlKey: _controlKey, ...rest } = psd as Record<string, unknown>;
+  return { ...connection, providerSpecificData: rest } as T;
+}
+
 export function normalizeProviderSpecificData(
   _provider: string,
   _body: Record<string, unknown> = {},

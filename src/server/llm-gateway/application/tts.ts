@@ -108,7 +108,7 @@ async function handleSingleModelTts(body: Record<string, unknown>, modelStr: str
   log.info("ROUTING", `Provider: ${provider}, Voice: ${model}`);
 
   if (!CREDENTIALED_PROVIDERS.has(provider)) {
-    const result = await handleTtsCore({ provider, model, input: body.input as string, credentials: null as unknown as Record<string, unknown>, responseFormat, language, style }) as Record<string, unknown>;
+    const result = await handleTtsCore({ provider, model, input: body.input as string, credentials: null as unknown as Record<string, unknown>, responseFormat, language, style, options: body }) as Record<string, unknown>;
     if (result.success) return result.response as Response;
     return errorResponse((result.status as number) ?? HTTP_STATUS.BAD_GATEWAY, (result.error as string) ?? "TTS failed");
   }
@@ -132,7 +132,7 @@ async function handleSingleModelTts(body: Record<string, unknown>, modelStr: str
 
     log.info("AUTH", `\x1b[32mUsing ${provider} account: ${credentials.connectionName}\x1b[0m`);
 
-    const result = await handleTtsCore({ provider, model, input: body.input as string, credentials: credentials as unknown as Record<string, unknown>, responseFormat, language, style }) as unknown as Record<string, unknown>;
+    const result = await handleTtsCore({ provider, model, input: body.input as string, credentials: credentials as unknown as Record<string, unknown>, responseFormat, language, style, options: body }) as unknown as Record<string, unknown>;
 
     if (result.success) return result.response as Response;
 

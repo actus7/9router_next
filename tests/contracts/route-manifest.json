@@ -9,7 +9,7 @@
     "/v1/:path* -> /api/v1/:path*",
     "/v1 -> /api/v1"
   ],
-  "totalRoutes": 165,
+  "totalRoutes": 166,
   "routes": [
     {
       "path": "//api/accent-color",
@@ -336,6 +336,13 @@
     },
     {
       "path": "//api/media-providers/tts/deepgram/voices",
+      "methods": [
+        "GET"
+      ],
+      "runtime": "nodejs"
+    },
+    {
+      "path": "//api/media-providers/tts/elevenlabs/models",
       "methods": [
         "GET"
       ],

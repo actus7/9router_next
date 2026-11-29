@@ -2,7 +2,7 @@
 import googleTts from "./googleTts";
 import edgeTts, { fetchEdgeTtsVoices } from "./edgeTts";
 import localDevice, { fetchLocalDeviceVoices } from "./localDevice";
-import elevenlabs, { fetchElevenLabsVoices } from "./elevenlabs";
+import elevenlabs, { fetchElevenLabsVoices, fetchElevenLabsModels } from "./elevenlabs";
 import openai from "./openai";
 import openrouter from "./openrouter";
 import gemini, { fetchGeminiVoices } from "./gemini";
@@ -60,4 +60,4 @@ export const VOICE_FETCHERS: Record<string, (...args: any[]) => Promise<unknown[
 };
 
 // Re-export for backward compat
-export { fetchElevenLabsVoices };
+export { fetchElevenLabsVoices, fetchElevenLabsModels };
