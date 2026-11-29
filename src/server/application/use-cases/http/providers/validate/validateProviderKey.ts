@@ -2,6 +2,7 @@ import type { ProbeResult } from "@/server/llm-gateway/probe/types";
 import { getDefaultModel, PROVIDERS, resolveQoderCredentials, resolveQoderModels } from "@/server/llm-gateway/catalog";
 import { openaiToCommandCodeRequest } from "@/server/llm-gateway/translator";
 import { buildOpencodeZenProbeRequest } from "@/server/llm-gateway/engine/executors/opencode";
+import { opencodeGoValidationSession } from "@/server/llm-gateway/engine/executors/opencode-go";
 import { providerValidateFetch } from "./providerValidateFetch";
 import {
   validateByConfigUrl,
@@ -109,9 +110,13 @@ export async function validateProviderKey(
       return validateByConfigUrl(provider, apiKey, providerSpecificData);
 
     case "opencode-go": {
-      const res = await providerValidateFetch("https://opencode.ai/zen/go/v1/chat/completions", {
+      const res = await providerValidateFetch("https://opencode.ai/inference/go/openai/v1/chat/completions", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`,
+          "x-opencode-session": opencodeGoValidationSession(apiKey),
+        },
         body: JSON.stringify({
           model: getDefaultModel("opencode-go"),
           messages: [{ role: "user", content: "ping" }],

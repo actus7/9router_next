@@ -1,5 +1,6 @@
 import { MEMORY_CONFIG } from "../config/runtimeConfig";
 import { assertProxyEndpointAllowed } from "@/server/security/providerEndpoint";
+import { applyClaudeCliVersion, ensureClaudeCliVersion, hasClaudeCliHeader } from "./claudeCliVersion";
 
 const originalFetch = globalThis.fetch;
 const proxyDispatchers = new Map();
@@ -214,8 +215,14 @@ function isAbortError(error: unknown): boolean {
 export type DirectFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export async function proxyAwareFetch(url: string | URL, fetchOptions: RequestInit & { dispatcher?: unknown; directFetch?: DirectFetch } = {}, proxyOptions: ProxyOptions | null = null): Promise<Response> {
-  const { directFetch, ...options } = fetchOptions;
+  const { directFetch, ...rest } = fetchOptions;
+  let options: RequestInit & { dispatcher?: unknown } = rest;
   const targetUrl = typeof url === "string" ? url : url.toString();
+  // Every claude-cli/x.y.z leaves with the live Claude Code version (refreshed in the background).
+  if (hasClaudeCliHeader(options.headers)) {
+    void ensureClaudeCliVersion(originalFetch);
+    options = { ...options, headers: applyClaudeCliVersion(options.headers) };
+  }
 
   // Vercel relay: forward request via relay headers
   const vercelRelayUrl = normalizeString(proxyOptions?.vercelRelayUrl);

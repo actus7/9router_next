@@ -4,6 +4,7 @@ import { proxyAwareFetch } from "../../utils/proxyFetch";
 import { judgeUpstreamError } from "../accountFallback";
 import { dedupRefresh } from "./dedup";
 import { buildExternalIdpRefreshParams, getXaiRefreshService, fetchKiroProfileArn } from "../../host/oauth";
+import { buildKiroIdentityHeaders } from "../../shared/kiroIdentity";
 import type { Credentials, RefreshResult, Logger, ProviderSpecificData, OAuthProviderConfig, ProviderConfig, RefreshProfile } from "../types";
 
 let _xaiServiceSingleton: { refreshAccessToken(token: string): Promise<Record<string, unknown>> } | null = null;
@@ -426,7 +427,7 @@ async function refreshKiroSocial(
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
-      "User-Agent": "kiro-cli/1.0.0",
+      ...buildKiroIdentityHeaders({ refreshToken }, "runtime"),
     },
     body: JSON.stringify({
       refreshToken: refreshToken,

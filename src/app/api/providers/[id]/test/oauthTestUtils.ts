@@ -11,6 +11,7 @@ import {
   KIRO_CONFIG,
 } from "@/lib/oauth/constants/oauth";
 import { fetchWithConnectionProxy } from "./providerTestTransport";
+import { buildKiroIdentityHeaders } from "@/server/llm-gateway/engine/shared/kiroIdentity";
 import type { ConnectionProxyConfig, TestResult } from "./providerTestTypes";
 
 interface OAuthTestConfig {
@@ -277,7 +278,7 @@ async function refreshOAuthToken(connection: Record<string, unknown>): Promise<R
       }
       const response = await fetch(KIRO_CONFIG.socialRefreshUrl as string, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "User-Agent": "kiro-cli/1.0.0" },
+        headers: { "Content-Type": "application/json", ...buildKiroIdentityHeaders({ refreshToken }, "runtime") },
         body: JSON.stringify({ refreshToken }),
       });
       if (!response.ok) return null;

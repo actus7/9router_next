@@ -108,8 +108,13 @@ export function extractThinking(body: unknown): ThinkingConfig | null {
 // at the call-site where intent is snapshotted before format translation.
 export const captureThinking = extractThinking;
 
-// Resolve thinking format: provider override > capability > derive(targetFormat).
+// Resolve thinking format: transport override > provider override > capability >
+// derive(targetFormat). A multi-transport provider can speak a different thinking
+// dialect per lane (OpenCode Go's /messages is Anthropic adaptive).
 function resolveFormat(targetFormat: string, model: string, provider: string | null): string {
+  const transports = provider ? (PROVIDERS[provider]?.transports as Array<{ format?: string; thinkingFormat?: string }> | undefined) : undefined;
+  const transportFmt = transports?.find((t) => t.format === targetFormat)?.thinkingFormat;
+  if (transportFmt) return transportFmt;
   const providerFmt = provider ? (PROVIDERS[provider]?.thinkingFormat as string | undefined) : null;
   if (providerFmt) return providerFmt;
   const caps = getCapabilitiesForModel(provider ?? "", model);

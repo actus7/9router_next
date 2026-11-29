@@ -4,6 +4,15 @@ import { resolveSessionId } from "../utils/sessionManager";
 import type { Credentials } from "../services/types";
 
 /**
+ * Key validation needs a session too: without one the gateway no longer reads
+ * a wrong key as refused (decolua/9router bf5c419). Derived from the key so it
+ * is stable per key, and hashed so the key never travels in a second header.
+ */
+export function opencodeGoValidationSession(apiKey: string): string {
+  return `validate-${crypto.createHash("sha256").update(apiKey).digest("hex").slice(0, 16)}`;
+}
+
+/**
  * OpenCode Go rejects generation traffic without a session
  * (`400 MissingSessionID`) — it routes and prompt-caches by it. Official
  * contract (opencode.ai/docs/go): a stable session id per conversation in

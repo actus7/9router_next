@@ -3,6 +3,7 @@ import { PROVIDERS } from "../config/providers";
 import { KIRO_CODEWHISPERER_TARGET, KIRO_ENDPOINT_FALLBACK_STATUSES } from "../config/kiroConstants";
 import { v4 as uuidv4 } from "uuid";
 import { refreshKiroToken } from "../services/tokenRefresh";
+import { buildKiroIdentityHeaders } from "../shared/kiroIdentity";
 import { SSE_HEADERS } from "../utils/sseConstants";
 import { STREAM_FIRST_CHUNK_TIMEOUT_MS } from "../config/runtimeConfig";
 import type { Credentials, Logger, RefreshResult } from "../services/types";
@@ -41,6 +42,7 @@ export class KiroExecutor extends BaseExecutor {
   buildHeaders(credentials: Credentials, _stream = true, url = ""): Record<string, string> {
     const headers: Record<string, string> = {
       ...this.config.headers,
+      ...buildKiroIdentityHeaders(credentials, "streaming"),
       "Amz-Sdk-Request": "attempt=1; max=3",
       "Amz-Sdk-Invocation-Id": uuidv4()
     };

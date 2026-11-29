@@ -4,7 +4,7 @@ import { getCapabilitiesForModel } from "@/server/llm-gateway/engine/providers/c
 import { getPricingForModel } from "@/server/llm-gateway/engine/providers/pricing";
 import opencodeGo from "@/server/llm-gateway/engine/providers/registry/opencode-go";
 
-// opencode-go's catalogue is discovered (/zen/go/v1/models), so Kimi K3.1 Pro arrives from
+// opencode-go's catalogue is discovered (/inference/go/v1/models), so Kimi K3.1 Pro arrives from
 // the listing. What the listing does not say: its price (the kimi-k3* wildcard priced it at
 // K3 rates) and its endpoint, which is the chat-completions lane only.
 

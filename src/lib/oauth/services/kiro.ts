@@ -1,4 +1,5 @@
 import { KIRO_CONFIG, assertValidAwsRegion } from "../constants/oauth";
+import { buildKiroIdentityHeaders } from "@/server/llm-gateway/engine/shared/kiroIdentity";
 
 interface ClientRegistration {
   clientId: string;
@@ -305,6 +306,7 @@ export class KiroService {
         "x-amz-target": "AmazonCodeWhispererService.ListAvailableProfiles",
         "Authorization": `Bearer ${accessToken}`,
         "Accept": "application/json",
+        ...buildKiroIdentityHeaders({ accessToken }, "runtime"),
       },
       body: JSON.stringify({ maxResults: 10 }),
     });
@@ -334,8 +336,7 @@ export class KiroService {
         "Authorization": `Bearer ${apiKey}`,
         "TokenType": "API_KEY",
         "Accept": "application/json",
-        "User-Agent": "AWS-SDK-JS/3.0.0 kiro-ide/1.0.0",
-        "X-Amz-User-Agent": "aws-sdk-js/3.0.0 kiro-ide/1.0.0",
+        ...buildKiroIdentityHeaders({ apiKey }, "runtime"),
       },
     });
 
@@ -390,6 +391,7 @@ export class KiroService {
         "x-amz-target": target,
         "Authorization": `Bearer ${accessToken}`,
         "Accept": "application/json",
+        ...buildKiroIdentityHeaders({ accessToken, providerSpecificData: { profileArn } }, "runtime"),
       },
       body: JSON.stringify({
         origin: "AI_EDITOR",

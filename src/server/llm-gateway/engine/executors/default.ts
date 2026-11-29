@@ -8,6 +8,7 @@ import { buildClineHeaders } from "../shared/clineAuth";
 import { proxyAwareFetch } from "../utils/proxyFetch";
 import { injectReasoningContent } from "../utils/reasoningContentInjector";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport";
+import { buildKiroIdentityHeaders } from "../shared/kiroIdentity";
 import type { Credentials, Logger, RefreshResult } from "../services/types";
 
 // Auth header descriptors — derived from registry transport.auth, fallback to hardcoded defaults.
@@ -315,7 +316,7 @@ export class DefaultExecutor extends BaseExecutor {
   async refreshKiro(refreshToken: string, proxyOptions: unknown = null) {
     const response = await proxyAwareFetch(PROVIDERS.kiro.tokenUrl as string, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "kiro-cli/1.0.0" },
+      headers: { "Content-Type": "application/json", "Accept": "application/json", ...buildKiroIdentityHeaders({ refreshToken }, "runtime") },
       body: JSON.stringify({ refreshToken })
     }, proxyOptions as null);
     if (!response.ok) return null;

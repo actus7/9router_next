@@ -1,3 +1,5 @@
+import { buildKiroIdentityHeaders } from "@/server/llm-gateway/engine/shared/kiroIdentity";
+
 const BASE64_BLOCK_SIZE: number = 4;
 
 function validateXaiOAuthEndpoint(rawUrl: string, field: string): string {
@@ -77,6 +79,7 @@ export async function fetchKiroProfileArn(accessToken: string): Promise<string |
         "Content-Type": "application/json",
         Accept: "application/json",
         Authorization: `Bearer ${accessToken}`,
+        ...buildKiroIdentityHeaders({ accessToken }, "runtime"),
       },
       body: JSON.stringify({ maxResults: 10 }),
     });

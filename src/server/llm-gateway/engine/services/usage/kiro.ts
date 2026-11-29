@@ -5,6 +5,7 @@
 import { proxyAwareFetch } from "../../utils/proxyFetch";
 import { resolveDefaultProfileArn } from "../../config/kiroConstants";
 import { U, parseResetTime } from "./shared";
+import { buildKiroIdentityHeaders } from "../../shared/kiroIdentity";
 
 /**
  * Kiro (AWS CodeWhisperer) Usage
@@ -73,6 +74,8 @@ export async function getKiroUsage(accessToken: string, providerSpecificData: Re
     resourceType: "AGENTIC_REQUEST",
   });
 
+  const identityHeaders = buildKiroIdentityHeaders({ accessToken, providerSpecificData }, "runtime");
+
   // For compatibility, try multiple known Kiro usage endpoints
   const attempts = [
     {
@@ -84,8 +87,7 @@ export async function getKiroUsage(accessToken: string, providerSpecificData: Re
           headers: {
             "Authorization": `Bearer ${accessToken}`,
             "Accept": "application/json",
-            "x-amz-user-agent": "aws-sdk-js/1.0.0 KiroIDE",
-            "user-agent": "aws-sdk-js/1.0.0 KiroIDE",
+            ...identityHeaders,
             ...apiKeyHeaders,
             ...externalIdpHeaders,
           } as unknown as HeadersInit,
@@ -102,6 +104,7 @@ export async function getKiroUsage(accessToken: string, providerSpecificData: Re
           "Content-Type": "application/x-amz-json-1.0",
           "x-amz-target": "AmazonCodeWhispererService.GetUsageLimits",
           "Accept": "application/json",
+          ...identityHeaders,
           ...apiKeyHeaders,
           ...externalIdpHeaders,
         } as unknown as HeadersInit,
@@ -125,6 +128,7 @@ export async function getKiroUsage(accessToken: string, providerSpecificData: Re
           headers: {
             "Authorization": `Bearer ${accessToken}`,
             "Accept": "application/json",
+            ...identityHeaders,
             ...apiKeyHeaders,
             ...externalIdpHeaders,
           } as unknown as HeadersInit,

@@ -2,6 +2,7 @@
 import { getProviderNodes } from "@/lib/db/repos/nodesRepo";
 import { getComboByName } from "@/lib/db/repos/combosRepo";
 import { getModelAliases } from "@/lib/db/repos/aliasRepo";
+import { getProviderConnections } from "@/lib/db/repos/connectionsRepo";
 import { parseModel as parseModelCore, getModelInfoCore } from "@/server/llm-gateway/engine/services/model";
 import REGISTRY from "@/server/llm-gateway/engine/providers/registry/index";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
@@ -87,7 +88,22 @@ export async function getModelInfo(modelStr: string): Promise<ModelInfo> {
     return { provider: null, model: parsed.model };
   }
 
-  return getModelInfoCore(modelStr, getModelAliases as unknown as Parameters<typeof getModelInfoCore>[1]) as unknown as ModelInfo;
+  const info = await getModelInfoCore(modelStr, getModelAliases as unknown as Parameters<typeof getModelInfoCore>[1]) as unknown as ModelInfo;
+  return fallbackToClaudeOAuth(info);
+}
+
+/**
+ * A bare `claude-*` id infers provider "anthropic" (API key). With no active
+ * anthropic connection but an active Claude OAuth one, use "claude" instead of
+ * failing "No active credentials for provider: anthropic" (decolua/9router
+ * 29f3db1). Only the alias path reaches here: an explicit prefix is never moved.
+ */
+async function fallbackToClaudeOAuth(info: ModelInfo): Promise<ModelInfo> {
+  if (info?.provider !== "anthropic") return info;
+  const hasActive = async (provider: string) => (await getProviderConnections({ provider, isActive: true })).length > 0;
+  if (await hasActive("anthropic")) return info;
+  if (!(await hasActive("claude"))) return info;
+  return { ...info, provider: "claude" };
 }
 
 /**

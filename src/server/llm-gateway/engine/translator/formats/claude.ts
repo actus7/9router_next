@@ -406,7 +406,13 @@ export function prepareClaudeRequest(body: Record<string, unknown>, provider: st
     // Check if thinking is enabled AND last message is from user
     const lastMessage = filtered[filtered.length - 1];
     const lastMessageIsUser = lastMessage?.role === "user";
-    const thinkingEnabled = (body.thinking as Record<string, unknown>)?.type === "enabled" && lastMessageIsUser;
+    // DeepSeek also arrives behind OpenCode Go's /messages, with the same
+    // thinking pass-back rule as DeepSeek's own endpoint, and it thinks under
+    // adaptive as well as enabled.
+    const deepSeekServed = provider === "deepseek" || (provider === "opencode-go" && /deepseek/i.test(String(body.model ?? "")));
+    const thinkingType = (body.thinking as Record<string, unknown>)?.type;
+    const thinkingEnabled = lastMessageIsUser && (thinkingType === "enabled" || (deepSeekServed && thinkingType === "adaptive"));
+    const blockProvider = deepSeekServed ? "deepseek" : provider;
 
     // Pass 2 (reverse): add cache_control to last assistant + handle thinking for Anthropic
     let lastAssistantProcessed = false;
@@ -428,7 +434,7 @@ export function prepareClaudeRequest(body: Record<string, unknown>, provider: st
         }
 
         // Handle thinking blocks for Anthropic-compatible endpoints.
-        if (handlesThinkingBlocks(provider)) {
+        if (handlesThinkingBlocks(blockProvider)) {
           let hasToolUse = false;
           let hasKeptThinking = false;
 
@@ -436,7 +442,7 @@ export function prepareClaudeRequest(body: Record<string, unknown>, provider: st
           // anthropic-compatible: replace with default (safe fallback for lenient upstreams).
           // DeepSeek: keep existing thinking as-is; add an unsigned placeholder only if missing.
           const isClaudeNative = provider === "claude";
-          const isDeepSeek = provider === "deepseek";
+          const isDeepSeek = deepSeekServed;
           const kept = [];
           for (const block of msg.content) {
             const isThinking = block.type === CLAUDE_BLOCK.THINKING || block.type === CLAUDE_BLOCK.REDACTED_THINKING;
@@ -463,7 +469,7 @@ export function prepareClaudeRequest(body: Record<string, unknown>, provider: st
 
           // Add thinking block if thinking enabled + has tool_use but no thinking
           if (thinkingEnabled && !hasKeptThinking && hasToolUse) {
-            (msg.content as unknown[]).unshift(buildThinkingPlaceholder(provider));
+            (msg.content as unknown[]).unshift(buildThinkingPlaceholder(blockProvider));
           }
         }
       }

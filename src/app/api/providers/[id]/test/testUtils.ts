@@ -5,6 +5,7 @@ import { testProxyUrl } from "@/lib/network/proxyTest";
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/shared/constants/providers";
 import { getDefaultModel, PROVIDERS } from "@/server/llm-gateway/catalog";
 import { buildOpencodeZenProbeRequest } from "@/server/llm-gateway/engine/executors/opencode";
+import { opencodeGoValidationSession } from "@/server/llm-gateway/engine/executors/opencode-go";
 import { KIMCHI_CONFIG } from "@/lib/oauth/constants/oauth";
 import { testOAuthConnection } from "./oauthTestUtils";
 import { fetchWithConnectionProxy } from "./providerTestTransport";
@@ -180,8 +181,8 @@ async function testApiKeyConnection(connection: Record<string, unknown>, effecti
       }
       case "volcengine-ark": case "byteplus": return probeChatCompletions(PROVIDERS[provider]?.baseUrl as string,
         { "Authorization": `Bearer ${apiKey}` }, { model: getDefaultModel(provider), max_tokens: 1, messages: [{ role: "user", content: "test" }] }, effectiveProxy);
-      case "opencode-go": return probeChatCompletions("https://opencode.ai/zen/go/v1/chat/completions",
-        { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      case "opencode-go": return probeChatCompletions("https://opencode.ai/inference/go/openai/v1/chat/completions",
+        { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}`, "x-opencode-session": opencodeGoValidationSession(apiKey) },
         { model: getDefaultModel("opencode-go"), messages: [{ role: "user", content: "ping" }], max_tokens: 1, stream: false }, effectiveProxy);
       case "opencode": {
         // Free Zen tier fingerprint (shared with the executor/probe builder).

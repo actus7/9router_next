@@ -19,18 +19,19 @@ export default {
   },
   category: "apikey",
   transport: {
-    baseUrl: "https://opencode.ai/zen/go/v1/chat/completions",
+    baseUrl: "https://opencode.ai/inference/go/openai/v1/chat/completions",
     headers: {},
   },
   // Multi-endpoint: pick the transport matching the client sourceFormat to skip
   // translation. Guarded per-model by `supportedFormats` (see chatCore) because
   // opencode-go models differ in endpoint support.
   transports: [
-    { format: "openai", baseUrl: "https://opencode.ai/zen/go/v1/chat/completions", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
-    { format: "claude", baseUrl: "https://opencode.ai/zen/go/v1/messages", auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true } },
-    { format: "openai-responses", baseUrl: "https://opencode.ai/zen/go/v1/responses", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
+    { format: "openai", baseUrl: "https://opencode.ai/inference/go/openai/v1/chat/completions", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
+    // /messages takes Anthropic adaptive thinking + output_config.effort (DeepSeek included).
+    { format: "claude", baseUrl: "https://opencode.ai/inference/go/anthropic/v1/messages", auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true }, thinkingFormat: "claude-adaptive" },
+    { format: "openai-responses", baseUrl: "https://opencode.ai/inference/go/openai/v1/responses", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
   ],
-  // Discovered catalogue (see PROVIDER_MODELS_CONFIG — /zen/go/v1/models answers
+  // Discovered catalogue (see PROVIDER_MODELS_CONFIG — /inference/go/v1/models answers
   // a live OpenAI listing). Per-model transport metadata lives in modelOverrides:
   // `supportedFormats` guards the sourceFormat-matched transport because
   // opencode-go models differ in endpoint support (kimi/glm only do

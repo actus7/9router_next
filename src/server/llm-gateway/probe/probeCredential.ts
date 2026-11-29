@@ -1,6 +1,7 @@
 import { getDefaultModel, PROVIDERS } from "@/server/llm-gateway/catalog";
 import { ZAI_MODELS_URL, ZAI_USER_AGENT, extractZaiToken } from "@/server/llm-gateway/engine/executors/zai-web/protocol";
 import { buildOpencodeZenProbeRequest, OPENCODE_ZEN_PROBE_MODEL } from "@/server/llm-gateway/engine/executors/opencode";
+import { opencodeGoValidationSession } from "@/server/llm-gateway/engine/executors/opencode-go";
 import {
   CREDENTIAL_REJECTED_STATUSES,
   probeFailed,
@@ -54,6 +55,8 @@ export interface ProbePlan {
    * Owns its URL and auth when present.
    */
   request?: (model: string) => { headers: Record<string, string>; body: Record<string, unknown> };
+  /** Headers derived from the credential itself (never the credential verbatim). */
+  keyHeaders?: (apiKey: string) => Record<string, string>;
 }
 
 const REJECTED_KEY = "Invalid API key";
@@ -122,7 +125,7 @@ const PLANS: Record<string, ProbePlan> = {
   alicode: { strategy: "chat-post", url: "https://coding.dashscope.aliyuncs.com/v1/chat/completions" },
   "alicode-intl": { strategy: "chat-post", url: "https://coding-intl.dashscope.aliyuncs.com/v1/chat/completions" },
   "alims-intl": { strategy: "chat-post", url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions" },
-  "opencode-go": { strategy: "chat-post", url: "https://opencode.ai/zen/go/v1/chat/completions" },
+  "opencode-go": { strategy: "chat-post", url: "https://opencode.ai/inference/go/openai/v1/chat/completions", keyHeaders: (key) => ({ "x-opencode-session": opencodeGoValidationSession(key) }) },
   // Free Zen tier: the console gate fingerprint-checks the client identity
   // headers and the canonical tools quartet in the body, so the probe reuses
   // the executor's request builder instead of a hand-copied shape.
@@ -222,6 +225,7 @@ export async function runProbePlan(
     apiKey = plan.credential(apiKey);
     if (!apiKey) return probeFailed(error);
   }
+  if (plan.keyHeaders) Object.assign(headers, plan.keyHeaders(apiKey));
 
   // Custom request builders own headers, auth and body (client fingerprint).
   if (plan.request) {

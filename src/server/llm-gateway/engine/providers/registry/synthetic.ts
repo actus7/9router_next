@@ -16,7 +16,8 @@ export default {
   transport: {
     baseUrl: "https://api.synthetic.new/openai/v1/chat/completions",
     format: "openai",
-    validateUrl: "https://api.synthetic.new/openai/v1/models",
+    // /openai/v1/models is public (200 for any Bearer); /v2/quotas is authenticated.
+    validateUrl: "https://api.synthetic.new/v2/quotas",
   },
   modelsFetcher: { url: "https://api.synthetic.new/openai/v1/models", type: "openai" },
 };
