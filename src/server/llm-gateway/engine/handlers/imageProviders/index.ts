@@ -20,6 +20,8 @@ const ADAPTERS: Record<string, {
   buildUrl: (...args: any[]) => string;
   buildHeaders: (...args: any[]) => Record<string, string>;
   buildBody: (...args: any[]) => any;
+  /** Optional: rewrites a rejected request once; null keeps the original failure. */
+  buildFallbackBody?: (requestBody: any, status: number, errorText: string) => any;
   normalize: (...args: any[]) => any;
   parseResponse?: (...args: any[]) => any;
   executeViaExecutor?: (...args: any[]) => any;

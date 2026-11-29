@@ -115,7 +115,7 @@ async function retryAfterTokenRefresh(
   try {
     const retryBody = await adapter.buildBody(model, body);
     const retryHeaders = adapter.buildHeaders(credentials, retryBody, model, body);
-    const retryUrl = adapter.buildUrl(model, credentials);
+    const retryUrl = adapter.buildUrl(model, credentials, body);
     return fetch(retryUrl, {
       method: "POST",
       headers: retryHeaders,
@@ -124,6 +124,43 @@ async function retryAfterTokenRefresh(
   } catch {
     log?.warn?.("TOKEN", `${provider.toUpperCase()} | retry after refresh failed`);
     return null;
+  }
+}
+
+type FetchAttempt = { response: Response; requestBody: unknown; headers: Record<string, string> };
+
+/**
+ * Optional adapter hook: when the upstream rejects a request, the adapter may rewrite
+ * it once (for example onto another host model) before the failure is reported.
+ * The retry is one request, so a second rejection is returned as is.
+ */
+async function retryWithFallbackBody(
+  adapter: ImageAdapter,
+  url: string,
+  attempt: FetchAttempt,
+  model: string,
+  body: Record<string, unknown>,
+  credentials: Record<string, unknown>,
+  log: { debug?: (...args: unknown[]) => void; info?: (...args: unknown[]) => void; warn?: (...args: unknown[]) => void } | undefined,
+): Promise<FetchAttempt> {
+  if (attempt.response.ok || !adapter.buildFallbackBody) return attempt;
+  const errorText = await attempt.response.clone().text().catch(() => "");
+  const fallbackBody = adapter.buildFallbackBody(attempt.requestBody, attempt.response.status, errorText);
+  if (!fallbackBody) return attempt;
+
+  log?.warn?.("IMAGE", `${url} | ${model} | retrying with fallback request`);
+  try {
+    const fallbackHeaders = adapter.buildHeaders(credentials, fallbackBody, model, body);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: fallbackHeaders,
+      body: serializeRequestBody(fallbackBody),
+    });
+    void attempt.response.body?.cancel().catch(() => {});
+    return { response, requestBody: fallbackBody, headers: fallbackHeaders };
+  } catch {
+    log?.warn?.("IMAGE", `${url} | fallback request failed`);
+    return attempt;
   }
 }
 
@@ -143,7 +180,7 @@ async function executeViaFetch(
   let headers: Record<string, string>;
   let requestBody: unknown;
   try {
-    url = adapter.buildUrl(model, credentials);
+    url = adapter.buildUrl(model, credentials, body);
     requestBody = await adapter.buildBody(model, body);
     headers = adapter.buildHeaders(credentials, requestBody, model, body);
   } catch (error: unknown) {
@@ -178,6 +215,13 @@ async function executeViaFetch(
     );
     if (retryResponse) providerResponse = retryResponse;
   }
+
+  const fallback = await retryWithFallbackBody(
+    adapter, url, { response: providerResponse, requestBody, headers }, model, body, credentials, log,
+  );
+  providerResponse = fallback.response;
+  requestBody = fallback.requestBody;
+  headers = fallback.headers;
 
   if (!providerResponse.ok) {
     const { statusCode, message } = await parseUpstreamError(providerResponse);

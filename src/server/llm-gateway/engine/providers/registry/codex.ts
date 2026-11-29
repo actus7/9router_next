@@ -54,6 +54,8 @@ export default {
     "gpt-5.4-review": { "upstreamModelId": "gpt-5.4", "quotaFamily": "review" },
     "gpt-5.4-mini-review": { "upstreamModelId": "gpt-5.4-mini", "quotaFamily": "review" },
     "gpt-5.3-codex-spark-review": { "upstreamModelId": "gpt-5.3-codex-spark", "quotaFamily": "review" },
+    "gpt-image-2.6-flare": { "capabilities": ["text2img", "edit"], "params": ["size", "quality", "background", "image_detail", "output_format"], "kind": "image" },
+    "gpt-image-2.6-sunburst": { "capabilities": ["text2img", "edit"], "params": ["size", "quality", "background", "image_detail", "output_format"], "kind": "image" },
     "gpt-5.4-image": { "capabilities": ["text2img", "edit"], "params": ["size", "quality", "background", "image_detail", "output_format"], "kind": "image" },
     "gpt-5.3-image": { "capabilities": ["text2img", "edit"], "params": ["size", "quality", "background", "image_detail", "output_format"], "kind": "image" },
   },
