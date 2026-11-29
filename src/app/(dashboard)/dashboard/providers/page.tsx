@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { localizedMetadata } from "@/i18n/metadata";
-import { getProviders, getProviderNodes } from "@/lib/data-access";
+import { getProviders, getProviderNodes, getSettings } from "@/lib/data-access";
 import ProvidersClient from "./ProvidersClient";
 import { assertRequestRuntime } from "@/server/application/http/requestRuntime";
 import { Spinner } from "@/shared/components/Loading";
@@ -19,13 +19,15 @@ export async function generateMetadata(): Promise<Metadata> {
 async function ProvidersContent() {
   return withTenantPage(async () => {
     await assertRequestRuntime();
-    const [providers, nodes, typesafeKey] = await Promise.all([
+    const [providers, nodes, typesafeKey, settings] = await Promise.all([
       getProviders(),
       getProviderNodes(),
       hasTypesafeKey().catch(() => null),
+      getSettings(),
     ]);
+    const jevFreeEnabled = settings.decisionEngine === "jev" && settings.systemOneFreeFallback === true;
 
-    return <ProvidersClient initialConnections={providers} initialNodes={nodes as Array<{ id: string; name?: string; type?: string; apiType?: string }>} hasTypesafeKey={typesafeKey} />;
+    return <ProvidersClient initialConnections={providers} initialNodes={nodes as Array<{ id: string; name?: string; type?: string; apiType?: string }>} hasTypesafeKey={typesafeKey} jevFreeEnabled={jevFreeEnabled} />;
   }, { minRole: "admin" });
 }
 

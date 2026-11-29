@@ -12,7 +12,7 @@ vi.mock("@/app/(dashboard)/dashboard/providers/components/ModelAvailabilityBadge
 afterEach(cleanup);
 
 const renderProviders = (hasTypesafeKey: boolean | null) => render(
-  <ProvidersClient initialConnections={[]} initialNodes={[]} hasTypesafeKey={hasTypesafeKey} />,
+  <ProvidersClient initialConnections={[]} initialNodes={[]} hasTypesafeKey={hasTypesafeKey} jevFreeEnabled={false} />,
 );
 const selectSystemOne = () => fireEvent.click(screen.getByRole("button", { name: "System One" }));
 const typesafeCard = () => screen.getByRole("link", { name: /TypeSafe \(Jev\)/ });
@@ -64,7 +64,7 @@ describe("TypeSafe on the providers page", () => {
     selectSystemOne();
     expect(within(typesafeCard()).getByText("Connected")).toBeTruthy();
 
-    view.rerender(<ProvidersClient initialConnections={[]} initialNodes={[]} hasTypesafeKey={false} />);
+    view.rerender(<ProvidersClient initialConnections={[]} initialNodes={[]} hasTypesafeKey={false} jevFreeEnabled={false} />);
     expect(within(typesafeCard()).getByText("No connections")).toBeTruthy();
   });
 
@@ -75,5 +75,24 @@ describe("TypeSafe on the providers page", () => {
     expect(within(card).getByText("Could not check the Jev key.")).toBeTruthy();
     expect(within(card).queryByText("No connections")).toBeNull();
     expect(within(card).queryByText("Connected")).toBeNull();
+  });
+});
+
+describe("free Jev card", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sits next to TypeSafe and one switch turns on the free Jev with the Jev engine", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderProviders(true);
+    selectSystemOne();
+
+    const toggle = screen.getByRole("switch", { name: "Free Jev (OpenCode)" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await act(async () => { fireEvent.click(toggle); });
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/settings", expect.objectContaining({ method: "PATCH" }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ decisionEngine: "jev", systemOneFreeFallback: true });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
   });
 });

@@ -55,4 +55,6 @@ export interface ProvidersClientProps {
   initialNodes: ProviderNode[];
   /** Only key presence crosses the server/client boundary; null means the read failed. */
   hasTypesafeKey: boolean | null;
+  /** The free Jev is on: engine is Jev and the keyless System One fallback is opted in. */
+  jevFreeEnabled: boolean;
 }

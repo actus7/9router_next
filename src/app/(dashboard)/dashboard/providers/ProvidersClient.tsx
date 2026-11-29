@@ -13,11 +13,12 @@ import { ProviderSection } from "./components/ProviderSection";
 import { ProviderCard } from "./components/ProviderCard";
 import { ApiKeyProviderCard } from "./components/ApiKeyProviderCard";
 import { TypesafeProviderCard } from "./components/TypesafeProviderCard";
+import { JevFreeCard } from "./components/JevFreeCard";
 import { TYPESAFE_PROVIDER } from "./typesafeProvider";
 import { Modals } from "./components/Modals";
 import type { ProvidersClientProps, ProviderNode } from "./types";
 
-export default function ProvidersClient({ initialConnections, initialNodes, hasTypesafeKey }: ProvidersClientProps) {
+export default function ProvidersClient({ initialConnections, initialNodes, hasTypesafeKey, jevFreeEnabled }: ProvidersClientProps) {
   const d = useProviderData(initialConnections, initialNodes, hasTypesafeKey);
   return (
     <div className="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
@@ -58,7 +59,7 @@ export default function ProvidersClient({ initialConnections, initialNodes, hasT
           ) : undefined}
         >
           {d.filterEntries(d.visibleApikeyEntries, "other", "apikey").map(([key, info]) => (
-            key === TYPESAFE_PROVIDER.id ? <TypesafeProviderCard key={key} hasKey={hasTypesafeKey} /> :
+            key === TYPESAFE_PROVIDER.id ? [<TypesafeProviderCard key={key} hasKey={hasTypesafeKey} />, <JevFreeCard key="jev-free" initialEnabled={jevFreeEnabled} />] :
               <ApiKeyProviderCard key={key} providerId={key} provider={info} stats={d.getStats(key, "apikey")} onToggle={(active) => d.handleToggleProvider(key, "apikey", active)} availability={d.availabilityFor(info)} href={providerHref(key, info, d.kindFilter)} />
           ))}
         </ProviderSection>
