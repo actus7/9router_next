@@ -49,6 +49,8 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [formData, setFormData] = useState({ name: "", apiKey: "", defaultModel: "", priority: 1, proxyPoolId: NONE_PROXY_POOL_VALUE });
   const [azureData, setAzureData] = useState({ azureEndpoint: "", apiVersion: "2024-10-01-preview", deployment: "", organization: "" });
   const [cloudflareData, setCloudflareData] = useState({ accountId: "" });
+  const [opendesignControlKey, setOpendesignControlKey] = useState("");
+  const isOpendesign = provider === "opendesign-go";
   const [ollamaBaseUrl, setOllamaBaseUrl] = useState("https://ollama.com");
   const [region, setRegion] = useState<string>(defaultRegion);
   const [validating, setValidating] = useState<boolean>(false);
@@ -61,6 +63,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     if (isAzure) return { azureEndpoint: azureData.azureEndpoint, apiVersion: azureData.apiVersion, deployment: azureData.deployment, organization: azureData.organization };
     if (isCloudflareAi) return { accountId: cloudflareData.accountId };
     if (provider === "ollama") return { baseUrl: ollamaBaseUrl.trim().replace(/\/$/, "") || "https://ollama.com" };
+    if (isOpendesign) return opendesignControlKey.trim() ? { opendesignControlKey: opendesignControlKey.trim() } : undefined;
     if (providerRegions && region) return { region };
     return undefined;
   };
@@ -123,7 +126,8 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           <SingleAddForm
             provider={provider} isCompatible={isCompatible ?? false} isAnthropic={isAnthropic} isCookie={isCookie} isXaiApiKey={isXaiApiKey}
             credentialLabel={credentialLabel} credentialPlaceholder={credentialPlaceholder} authHint={authHint} website={website}
-            isAzure={isAzure} isCloudflareAi={isCloudflareAi}
+            isAzure={isAzure} isCloudflareAi={isCloudflareAi} isOpendesign={isOpendesign}
+            opendesignControlKey={opendesignControlKey} setOpendesignControlKey={setOpendesignControlKey}
             formData={formData} setFormData={setFormData}
             azureData={azureData} setAzureData={setAzureData}
             cloudflareData={cloudflareData} setCloudflareData={setCloudflareData}

@@ -13,6 +13,7 @@ export function useEditConnectionForm(connection: Connection | null) {
   const [formData, setFormData] = useState({ name: "", priority: 1, apiKey: "" });
   const [azureData, setAzureData] = useState({ azureEndpoint: "", apiVersion: "2024-10-01-preview", deployment: "", organization: "" });
   const [cloudflareData, setCloudflareData] = useState({ accountId: "" });
+  const [opendesignControlKey, setOpendesignControlKey] = useState("");
   const [region, setRegion] = useState("");
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -35,12 +36,14 @@ export function useEditConnectionForm(connection: Connection | null) {
       const regions = providerCfg.regions as ProviderRegion[];
       setRegion((connection.providerSpecificData?.region as string) || (providerCfg.defaultRegion as string) || regions[0]?.id || "");
     }
+    setOpendesignControlKey("");
     setTestResult(null); setValidationResult(null);
   }, [connection]);
 
   const isOAuth = connection?.authType === "oauth";
   const isAzure = connection?.provider === "azure";
   const isCloudflareAi = connection?.provider === "cloudflare-ai";
+  const isOpendesign = connection?.provider === "opendesign-go";
   const isCompatible = connection ? (isOpenAICompatibleProvider(connection.provider ?? "") || isAnthropicCompatibleProvider(connection.provider ?? "")) : false;
   const providerRegions: ProviderRegion[] | null = connection ? ((AI_PROVIDERS?.[connection.provider as keyof typeof AI_PROVIDERS] as Record<string, unknown>)?.regions as ProviderRegion[] || null) : null;
 
@@ -53,6 +56,7 @@ export function useEditConnectionForm(connection: Connection | null) {
     formData, setFormData, azureData, setAzureData, cloudflareData, setCloudflareData,
     region, setRegion, testing, setTesting, testResult, setTestResult,
     validating, setValidating, validationResult, setValidationResult, saving, setSaving,
-    isOAuth, isAzure, isCloudflareAi, isCompatible, providerRegions, buildRegionSpecificData,
+    isOAuth, isAzure, isCloudflareAi, isOpendesign, opendesignControlKey, setOpendesignControlKey,
+    isCompatible, providerRegions, buildRegionSpecificData,
   };
 }

@@ -20,7 +20,7 @@ export default function TtsFormFields({ state }: { state: TtsFormState }) {
     voiceId, setVoiceId,
     countryVoices,
     selectedLang,
-    selectedModel, setSelectedModel,
+    selectedModel, setSelectedModel, liveModels,
     input, setInput,
     style, setStyle,
     useTunnel, setUseTunnel,
@@ -74,7 +74,7 @@ export default function TtsFormFields({ state }: { state: TtsFormState }) {
             </SelectTrigger>
             <SelectContent>
               {(() => {
-                const ttsModels = getModelsByProviderId(providerId).filter(m => getModelKind(m) === "tts") as Record<string, unknown>[];
+                const ttsModels = liveModels ?? getModelsByProviderId(providerId).filter(m => getModelKind(m) === "tts") as Record<string, unknown>[];
                 return (ttsModels.length ? ttsModels : getModelsByProviderId(config.modelKey ?? providerId) || []).map((m) => (
                   <SelectItem key={String(m.id)} value={String(m.id)}>{String(m.name || m.id)}</SelectItem>
                 ));

@@ -43,14 +43,28 @@ export function withoutControlSecrets<T extends object>(connection: T): T {
   return { ...connection, providerSpecificData: rest } as T;
 }
 
+/**
+ * The OpenDesign control key is optional and never sent back to the browser, so
+ * a form that leaves it blank must not write "" over the stored key (the PUT
+ * merge is a shallow spread, so an empty string would replace it). Blank or
+ * whitespace-only drops the field; otherwise the trimmed key is kept.
+ */
+export function stripBlankControlKey(
+  providerSpecificData: Record<string, unknown> | null | undefined
+): Record<string, unknown> | null {
+  if (!providerSpecificData || typeof providerSpecificData !== "object") return null;
+  const { opendesignControlKey, ...rest } = providerSpecificData;
+  if (!("opendesignControlKey" in providerSpecificData)) return { ...rest };
+  const trimmed = typeof opendesignControlKey === "string" ? opendesignControlKey.trim() : "";
+  return trimmed ? { ...rest, opendesignControlKey: trimmed } : { ...rest };
+}
+
 export function normalizeProviderSpecificData(
   _provider: string,
   _body: Record<string, unknown> = {},
   providerSpecificData: Record<string, unknown> | null = null
 ): Record<string, unknown> | null {
-  const next: Record<string, unknown> = providerSpecificData && typeof providerSpecificData === "object"
-    ? { ...providerSpecificData }
-    : {};
+  const next: Record<string, unknown> = stripBlankControlKey(providerSpecificData) ?? {};
 
   return Object.keys(next).length > 0 ? next : null;
 }

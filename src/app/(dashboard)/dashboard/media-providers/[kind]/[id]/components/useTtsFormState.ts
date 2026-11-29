@@ -70,6 +70,24 @@ export function useTtsFormState({ providerId }: { providerId: string }) {
   const [byLang, setByLang]                 = useState<Record<string, TtsLanguage & { voices: TtsVoice[] }>>({});
   const [languageHint, setLanguageHint]     = useState("");
   const [connectionCount, setConnectionCount] = useState(0);
+  // Live model list from config.modelsEndpoint; null keeps the static catalog.
+  const [liveModels, setLiveModels] = useState<Record<string, unknown>[] | null>(null);
+
+  useEffect(() => {
+    const modelsEndpoint = config.modelsEndpoint;
+    if (!modelsEndpoint) return;
+    let cancelled = false;
+    fetch(modelsEndpoint, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { models?: Record<string, unknown>[] } | null) => {
+        const models = d?.models ?? [];
+        if (cancelled || models.length === 0) return;
+        setLiveModels(models);
+        setSelectedModel((prev) => (models.some((m) => m.id === prev) ? prev : String(models[0].id)));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [config.modelsEndpoint]);
 
   useEffect(() => {
     setLocalEndpoint(window.location.origin);
@@ -246,6 +264,7 @@ export function useTtsFormState({ providerId }: { providerId: string }) {
     countryVoices, setCountryVoices,
     selectedLang, setSelectedLang,
     selectedModel, setSelectedModel,
+    liveModels,
     // Form state
     input, setInput,
     style, setStyle,

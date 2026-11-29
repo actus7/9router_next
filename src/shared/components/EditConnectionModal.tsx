@@ -57,6 +57,9 @@ export default function EditConnectionModal({ isOpen, connection, onSave, onClos
       if (f.isAzure) updates.providerSpecificData = { azureEndpoint: f.azureData.azureEndpoint, apiVersion: f.azureData.apiVersion, deployment: f.azureData.deployment, organization: f.azureData.organization };
       if (f.isCloudflareAi) updates.providerSpecificData = { accountId: f.cloudflareData.accountId };
       if (f.providerRegions && f.region) updates.providerSpecificData = f.buildRegionSpecificData();
+      // Blank means "keep the stored key": the field is only sent when filled in.
+      const controlKey = f.opendesignControlKey.trim();
+      if (f.isOpendesign && controlKey) updates.providerSpecificData = { opendesignControlKey: controlKey };
       await onSave(updates);
     } finally { f.setSaving(false); }
   };
@@ -82,6 +85,9 @@ export default function EditConnectionModal({ isOpen, connection, onSave, onClos
               </div>
               {f.validationResult && (<Badge variant={f.validationResult === "success" ? "success" : "destructive"}>{f.validationResult === "success" ? translate("Valid") || "Valid" : translate("Invalid") || "Invalid"}</Badge>)}
             </>)}
+            {f.isOpendesign && (
+              <Input label={translate("Control key (optional)") || "Control key (optional)"} type="password" autoComplete="off" value={f.opendesignControlKey} onChange={(e) => f.setOpendesignControlKey(e.target.value)} placeholder={translate("Enter new control key") || "Enter new control key"} hint={translate("Leave blank to keep the current control key") || "Leave blank to keep the current control key"} />
+            )}
             {f.isAzure && (
               <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
                 <h3 className="font-semibold mb-3 text-sm">{translate("Azure OpenAI Configuration") || "Azure OpenAI Configuration"}</h3>

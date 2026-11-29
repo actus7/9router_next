@@ -6,7 +6,7 @@ import {
   updateProviderConnection,
   deleteProviderConnection,
 } from "@/models";
-import { withoutControlSecrets } from "@/lib/providerNormalization";
+import { stripBlankControlKey, withoutControlSecrets } from "@/lib/providerNormalization";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -153,7 +153,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
     ) {
       updateData.providerSpecificData = {
         ...((existing.providerSpecificData as Record<string, unknown>) || {}),
-        ...(providerSpecificData || {}),
+        ...(stripBlankControlKey(providerSpecificData) || {}),
       };
 
       if (proxyConfig.hasAnyProxyField) {

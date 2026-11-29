@@ -15,6 +15,8 @@ interface TtsProviderEntry {
   voiceKey?: string;
   voicesPerModel?: boolean;
   apiEndpoint?: string;
+  /** Live model list; the form keeps the static catalog when this fails or is empty. */
+  modelsEndpoint?: string;
   defaultVoiceId?: string;
   languageOptions?: string[];
 }
@@ -52,6 +54,7 @@ export const TTS_PROVIDER_CONFIG = {
     voiceSource: "api-language", // grouped by language from backend
     modelKey: "elevenlabs-tts-models",
     apiEndpoint: "/api/media-providers/tts/elevenlabs/voices",
+    modelsEndpoint: "/api/media-providers/tts/elevenlabs/models",
   },
   "edge-tts": {
     hasLanguageDropdown: false,

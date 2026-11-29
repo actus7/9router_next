@@ -26,6 +26,9 @@ interface ProviderSpecificFieldsProps {
   providerRegions: { id: string; label: string }[] | null;
   region: string;
   setRegion: React.Dispatch<React.SetStateAction<string>>;
+  isOpendesign: boolean;
+  opendesignControlKey: string;
+  setOpendesignControlKey: React.Dispatch<React.SetStateAction<string>>;
 }
 
 export default function ProviderSpecificFields({
@@ -41,9 +44,22 @@ export default function ProviderSpecificFields({
   providerRegions,
   region,
   setRegion,
+  isOpendesign,
+  opendesignControlKey,
+  setOpendesignControlKey,
 }: ProviderSpecificFieldsProps) {
   return (
     <>
+      {isOpendesign && (
+        <Input
+          label="Control key (optional)"
+          type="password"
+          autoComplete="off"
+          value={opendesignControlKey}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setOpendesignControlKey(e.target.value)}
+          hint="Used only to read your subscription quota. The runtime key (sk-amr) cannot read it."
+        />
+      )}
       {providerRegions && (
         <Select
           label="Region"

@@ -17,6 +17,9 @@ interface SingleAddFormProps {
   website?: string;
   isAzure: boolean;
   isCloudflareAi: boolean;
+  isOpendesign: boolean;
+  opendesignControlKey: string;
+  setOpendesignControlKey: React.Dispatch<React.SetStateAction<string>>;
   formData: { name: string; apiKey: string; defaultModel: string; priority: number; proxyPoolId: string };
   setFormData: React.Dispatch<React.SetStateAction<{ name: string; apiKey: string; defaultModel: string; priority: number; proxyPoolId: string }>>;
   azureData: { azureEndpoint: string; apiVersion: string; deployment: string; organization: string };
@@ -41,7 +44,7 @@ interface SingleAddFormProps {
 
 export default function SingleAddForm({
   provider, isCompatible, isAnthropic, isCookie, isXaiApiKey, credentialLabel, credentialPlaceholder,
-  authHint, website, isAzure, isCloudflareAi, formData, setFormData, azureData, setAzureData,
+  authHint, website, isAzure, isCloudflareAi, isOpendesign, opendesignControlKey, setOpendesignControlKey, formData, setFormData, azureData, setAzureData,
   cloudflareData, setCloudflareData, ollamaBaseUrl, setOllamaBaseUrl, providerRegions, region, setRegion,
   validationResult, error, validating, saving, proxyPools, noneProxyPoolValue, onValidate, onSubmit, onClose,
 }: SingleAddFormProps) {
@@ -57,7 +60,7 @@ export default function SingleAddForm({
           {website && <><br /><a href={website} target="_blank" rel="noopener noreferrer" className="text-primary underline">Open {website.replace(/^https?:\/\//, "")}</a></>}
         </p>
       )}
-      <ProviderSpecificFields provider={provider} isAzure={isAzure} isCloudflareAi={isCloudflareAi} azureData={azureData} setAzureData={setAzureData} cloudflareData={cloudflareData} setCloudflareData={setCloudflareData} ollamaBaseUrl={ollamaBaseUrl} setOllamaBaseUrl={setOllamaBaseUrl} providerRegions={providerRegions} region={region} setRegion={setRegion} />
+      <ProviderSpecificFields provider={provider} isAzure={isAzure} isCloudflareAi={isCloudflareAi} azureData={azureData} setAzureData={setAzureData} cloudflareData={cloudflareData} setCloudflareData={setCloudflareData} ollamaBaseUrl={ollamaBaseUrl} setOllamaBaseUrl={setOllamaBaseUrl} providerRegions={providerRegions} region={region} setRegion={setRegion} isOpendesign={isOpendesign} opendesignControlKey={opendesignControlKey} setOpendesignControlKey={setOpendesignControlKey} />
       {validationResult && <Badge variant={validationResult === "success" ? "success" : "destructive"}>{validationResult === "success" ? "Valid" : "Invalid"}</Badge>}
       {error && <p className="text-xs text-destructive-foreground break-words">{error}</p>}
       <FormFooter isCompatible={isCompatible} isAzure={isAzure} isCloudflareAi={isCloudflareAi} defaultModel={formData.defaultModel} onDefaultModelChange={(defaultModel) => setFormData({ ...formData, defaultModel })} isAnthropic={isAnthropic} priority={formData.priority} onPriorityChange={(priority) => setFormData({ ...formData, priority })} proxyPoolId={formData.proxyPoolId} onProxyPoolChange={(proxyPoolId) => setFormData({ ...formData, proxyPoolId })} proxyPools={proxyPools} noneProxyPoolValue={noneProxyPoolValue} saving={saving} canSubmit={canSubmit} onSubmit={onSubmit} onClose={onClose} />
