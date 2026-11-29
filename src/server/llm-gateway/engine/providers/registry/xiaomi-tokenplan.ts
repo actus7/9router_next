@@ -51,7 +51,7 @@ export default {
   ],
     modelOverrides: {
     "mimo-v2.5-pro-claude": { "targetFormat": "claude", "upstreamModelId": "mimo-v2.5-pro" },
-    "mimo-v2-tts": { "kind": "tts" },
+    "mimo-v2.5-asr": { "kind": "stt", "params": ["language"] },
     "mimo-v2.5-tts": { "kind": "tts" },
     "mimo-v2.5-tts-voiceclone": { "kind": "tts" },
     "mimo-v2.5-tts-voicedesign": { "kind": "tts" },

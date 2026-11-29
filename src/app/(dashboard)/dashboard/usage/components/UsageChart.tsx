@@ -15,12 +15,8 @@ import Card from "@/shared/components/Card";
 import { Button } from "@/components/ui/button";
 import { translate } from "@/i18n/runtime";
 import { jsonFetcher } from "@/shared/hooks/jsonFetcher";
+import { fmtCompactTokens } from "./tokenUtils";
 
-const fmtTokens = (n: number) => {
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-  return String(n || 0);
-};
 
 const fmtCost = (n: number) => `$${(n || 0).toFixed(4)}`;
 
@@ -84,7 +80,7 @@ export default function UsageChart({ period = "7d" }: UsageChartProps) {
               tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
               tickLine={false}
               axisLine={false}
-              tickFormatter={viewMode === "tokens" ? fmtTokens : fmtCost}
+              tickFormatter={viewMode === "tokens" ? fmtCompactTokens : fmtCost}
               width={50}
             />
             <Tooltip
@@ -96,7 +92,7 @@ export default function UsageChart({ period = "7d" }: UsageChartProps) {
               }}
               formatter={(value, name) => {
                 const num = Number(value) || 0;
-                return name === "tokens" ? [fmtTokens(num), "Tokens"] : [fmtCost(num), "Cost"];
+                return name === "tokens" ? [fmtCompactTokens(num), "Tokens"] : [fmtCost(num), "Cost"];
               }}
             />
             {viewMode === "tokens" ? (

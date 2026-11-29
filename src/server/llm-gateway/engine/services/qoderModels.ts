@@ -276,10 +276,9 @@ async function fetchQoderCatalogRaw(credentials: Credentials, signal?: AbortSign
     const key = entry.key;
     if (!key) continue;
 
-    // Always cache the config — chat needs model_config even for UI-hidden
-    // models (enable:false). Upstream still accepts chat for these keys.
+    // Cache the config and list every catalog model, including enable:false
+    // ones: the IDE still accepts chat for them, and the catalog should show them.
     rawConfigs.set(key, entry);
-    if (entry.enable === false) continue;
 
     const display = entry.display_name || key;
     const ctx = Number(entry.max_input_tokens) || 131_072;

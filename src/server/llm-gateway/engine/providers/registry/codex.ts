@@ -46,6 +46,8 @@ export default {
     },
   },
     modelOverrides: {
+    "gpt-6.2-sol[1m]": { "upstreamModelId": "gpt-6.2-sol" },
+    "gpt-6.2-astra[1m]": { "upstreamModelId": "gpt-6.2-astra" },
     "gpt-5.6-sol-review": { "upstreamModelId": "gpt-5.6-sol", "quotaFamily": "review" },
     "gpt-5.6-terra-review": { "upstreamModelId": "gpt-5.6-terra", "quotaFamily": "review" },
     "gpt-5.6-luna-review": { "upstreamModelId": "gpt-5.6-luna", "quotaFamily": "review" },

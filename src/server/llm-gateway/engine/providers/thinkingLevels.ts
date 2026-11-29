@@ -34,7 +34,19 @@ const FORMAT_LEVELS = {
 const CODEX_GPT_5_6_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 // Model-name pattern overrides (glob, first match wins) — more precise than format default.
+const AG_CLAUDE_5_5_LEVELS = ["low", "medium", "high", "max"];
+
 const PATTERN_THINKING = [
+  // Gemini 4 Neon & Hydrogen also take xhigh; Carbon & Argon reject "minimal" (LOW is the floor).
+  { pattern: "*gemini-4-neon*", levels: ["low", "medium", "high", "xhigh"] },
+  { pattern: "*gemini-4-hydrogen*", levels: ["low", "medium", "high", "xhigh"] },
+  { pattern: "*gemini-4*", levels: ["low", "medium", "high"] },
+  // Antigravity Claude 5.5 supports low, medium, high, max (no xhigh, no none).
+  { provider: "antigravity", pattern: "*claude*sonnet-5-5*", levels: AG_CLAUDE_5_5_LEVELS },
+  { provider: "antigravity", pattern: "*claude*sonnet-5.5*", levels: AG_CLAUDE_5_5_LEVELS },
+  { provider: "antigravity", pattern: "*claude*opus-5-5*", levels: AG_CLAUDE_5_5_LEVELS },
+  { provider: "antigravity", pattern: "*claude*opus-5.5*", levels: AG_CLAUDE_5_5_LEVELS },
+  { provider: "codex", pattern: "*gpt-6*", levels: CODEX_GPT_5_6_LEVELS },
   { provider: "codex", pattern: "*gpt-5.6-sol*", levels: [...CODEX_GPT_5_6_LEVELS, "ultra"] },
   { provider: "codex", pattern: "*gpt-5.6-terra*", levels: [...CODEX_GPT_5_6_LEVELS, "ultra"] },
   { provider: "codex", pattern: "*gpt-5.6-luna*", levels: CODEX_GPT_5_6_LEVELS },

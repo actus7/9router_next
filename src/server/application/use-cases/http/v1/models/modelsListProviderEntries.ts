@@ -1,4 +1,5 @@
 import { AI_PROVIDERS } from "@/shared/constants/providers";
+import { getThinkingLevels } from "@/shared/llm-catalog";
 import { capabilitiesFromServiceKind, getCapabilitiesForModel } from "@/server/llm-gateway/catalog";
 import { PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
 import {
@@ -63,6 +64,10 @@ export function buildProviderModelEntries(
       }
       if (Number.isFinite(contextWindow)) model.context_length = contextWindow;
       if (Number.isFinite(maxOutput)) model.max_completion_tokens = maxOutput;
+      // Selectable reasoning levels, so clients build their effort picker from the gateway.
+      // Omitted when the model has no reasoning.
+      const thinkingLevels = getThinkingLevels(providerId, modelId);
+      if (Array.isArray(thinkingLevels) && thinkingLevels.length > 0) model.thinking_levels = thinkingLevels;
     }
     entries.push(model);
   }
