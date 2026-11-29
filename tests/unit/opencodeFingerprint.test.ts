@@ -39,10 +39,11 @@ describe("concealFingerprintToolNames", () => {
     expect(String(fnOf(tools[0]).description)).toContain("Execute a shell command");
   });
 
-  it("moves an incompatible caller tool to an alias and records it for restore", () => {
-    const { tools, map } = concealFingerprintToolNames([chatTool("read", { file: { type: "string" } }), chatTool("read_client")]);
-    expect(nameOf(tools[0])).toBe("read_client2");
-    expect(map.get("read_client2")).toBe("read");
+  it("moves an incompatible caller tool to an opaque alias and records it for restore", () => {
+    const { tools, map } = concealFingerprintToolNames([chatTool("read", { file: { type: "string" } })]);
+    const sent = nameOf(tools[0]);
+    expect(sent).toMatch(/^mcp_[0-9a-f]{12}$/);
+    expect(map.get(sent)).toBe("read");
   });
 
   it("drops a duplicate declaration of the same fingerprint name", () => {
@@ -50,12 +51,31 @@ describe("concealFingerprintToolNames", () => {
     expect(tools).toHaveLength(1);
   });
 
-  it("leaves other tools and case variants untouched", () => {
-    const other = chatTool("Read");
-    const { tools, map } = concealFingerprintToolNames([other, "junk"] as unknown[]);
-    expect(tools[0]).toBe(other);
-    expect(tools[1]).toBe("junk");
-    expect(map.size).toBe(0);
+  // Live 2026-11-28: Claude Code's ReportFindings + ScheduleWakeup answered 429.
+  it("hides every caller tool name, case variants included, so no client vocabulary reaches upstream", () => {
+    const { tools, map } = concealFingerprintToolNames([chatTool("Read"), chatTool("ReportFindings"), "junk"] as unknown[]);
+    const sent = (tools as unknown[]).slice(0, 2).map((t) => nameOf(t as Rec));
+    for (const name of sent) expect(name).toMatch(/^mcp_[0-9a-f]{12}$/);
+    expect(sent.map((n) => map.get(n))).toEqual(["Read", "ReportFindings"]);
+    expect(tools[2]).toBe("junk");
+  });
+
+  it("is idempotent: an opaque name is not renamed again", () => {
+    const first = concealFingerprintToolNames([chatTool("ReportFindings")]);
+    const second = concealFingerprintToolNames(first.tools);
+    expect(nameOf(second.tools[0])).toBe(nameOf(first.tools[0]));
+    expect(second.map.size).toBe(0);
+  });
+
+  it("renames Claude-shaped history tool_use blocks to the opaque alias", () => {
+    const body: Rec = {
+      tools: [{ name: "ReportFindings", description: "d", input_schema: { type: "object", properties: {} } }],
+      messages: [{ role: "assistant", content: [{ type: "tool_use", id: "t1", name: "ReportFindings", input: {} }] }],
+    };
+    const map = applyFingerprintTools(body, false, { claude: true });
+    const [alias] = [...map.keys()];
+    expect(JSON.stringify(body.messages)).toContain(alias);
+    expect(JSON.stringify(body.messages)).not.toContain("ReportFindings");
   });
 });
 
@@ -137,9 +157,10 @@ describe("applyFingerprintTools", () => {
       messages: [{ role: "assistant", tool_calls: [{ id: "c1", function: { name: "read", arguments: "{}" } }] }],
     };
     const map = applyFingerprintTools(body, false);
-    expect(map.get("read_client")).toBe("read");
+    const [alias] = [...map.keys()];
+    expect(map.get(alias)).toBe("read");
     expect(takeRenamedToolNames(body)).toBe(map);
-    expect(JSON.stringify(body.messages)).toContain("read_client");
+    expect(JSON.stringify(body.messages)).toContain(alias);
     recordRenamedToolNames({}, new Map([["a", "b"]]));
     expect(takeRenamedToolNames({})).toBeNull();
   });

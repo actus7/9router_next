@@ -41,7 +41,8 @@ export const FILTERS: Record<string, (models: ModelItem[]) => Array<Record<strin
 
   "opencode-free": (models) =>
     models
-      .filter((m) => m.id?.endsWith("-free") || KNOWN_FREE_OPENCODE_MODELS.includes(m.id ?? ""))
+      // jev-* is the System One decision model (/zen/v1/systemone), not chat.
+      .filter((m) => (m.id?.endsWith("-free") || KNOWN_FREE_OPENCODE_MODELS.includes(m.id ?? "")) && !m.id?.startsWith("jev-"))
       .map((m) => ({ id: m.id, name: m.id })),
 
   // models.dev returns a large catalog; keep only mimo models

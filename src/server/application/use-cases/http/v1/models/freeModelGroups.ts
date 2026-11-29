@@ -54,7 +54,8 @@ export function filterDiscoveredNoAuthModels(
   fetcherType: string,
 ): Array<{ id: string; name: string }> {
   const eligible = fetcherType === "opencode-free"
-    ? models.filter((model) => model.id.endsWith("-free") || model.id === "big-pickle")
+    // jev-* is the System One decision model (/zen/v1/systemone), not chat.
+    ? models.filter((model) => (model.id.endsWith("-free") || model.id === "big-pickle") && !model.id.startsWith("jev-"))
     : fetcherType === "mimo-free"
       ? models.filter((model) => model.id.startsWith("mimo") || model.name.toLowerCase().includes("mimo"))
       : models;

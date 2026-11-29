@@ -40,6 +40,12 @@ const nextConfig: NextConfig = {
     root: tracingRoot,
   },
   outputFileTracingRoot: tracingRoot,
+  // The OpenCode TLS client imports wreq-js through a variable specifier so the
+  // bundler skips it — which also hides it from the tracer, and the standalone
+  // image shipped without it ("Cannot find package 'wreq-js'", every model 502).
+  outputFileTracingIncludes: {
+    "*": ["./node_modules/wreq-js/**/*", "./node_modules/@wreq-js/**/*"],
+  },
   outputFileTracingExcludes: {
     "*": ["./gitbook/**/*"]
   },

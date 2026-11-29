@@ -115,3 +115,10 @@ describe("free model discovery", () => {
     await expect(groupsPromise).resolves.toHaveLength(2);
   });
 });
+
+describe("filterDiscoveredNoAuthModels (opencode)", () => {
+  it("drops the Jev decision model, which is not served on chat", () => {
+    const ids = filterDiscoveredNoAuthModels([{ id: "big-pickle", name: "x" }, { id: "jev-1.13-free", name: "Jev" }], "opencode-free").map((m) => m.id);
+    expect(ids).toEqual(["big-pickle"]);
+  });
+});

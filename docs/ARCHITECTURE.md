@@ -127,6 +127,19 @@ ou relay configurado continua tendo prioridade, e por ele o portão volta a
 recusar. O 429 desse portão não é cota: não o trate como rate limit ao
 diagnosticar. Porte de decolua/9router v0.5.111.
 
+**Quarto portão: o vocabulário de outro cliente (2026-11-28).** Medido ao vivo
+(`tests/unit/opencodeFreeLive.test.ts`, `LIVE_OPENCODE=1`): sem tools e com uma
+tool genérica, 200; com `ReportFindings` + `ScheduleWakeup` (nomes do Claude
+Code), `429 FreeUsageLimitError` — o mesmo 429 da cota. Então toda tool do
+chamador vai com nome opaco `mcp_<sha256[:12]>` (definição, `tool_choice` e
+histórico — inclusive `tool_use` no formato Claude) e a resposta restaura o
+nome. Só `read`/`shell` com a definição oficial ficam no nome oficial. O
+prefixo `clint_` foi ele próprio barrado upstream; troque `CALLER_TOOL_PREFIX`
+só se pedidos *com* tools voltarem a falhar sozinhos. Achado de
+Ebony-Vinyl/dsh-our-free-model, que documenta outros portões (13 tools
+oficiais, prompt oficial completo, NBSP nas descrições) ainda não necessários
+aqui — o teste ao vivo é o que decide quando forem.
+
 Batch operations must be bounded, cancellable in the UI and report progress; automated tests use mocks only.
 
 ## O catálogo de modelos é descoberto, não embarcado

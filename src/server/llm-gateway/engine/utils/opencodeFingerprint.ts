@@ -18,6 +18,7 @@
  * Fail-open: a surprising body is left alone rather than thrown on — a
  * fingerprint miss costs a 429 upstream, a throw here kills the request.
  */
+import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 
@@ -118,9 +119,25 @@ function withFingerprintDefinition(tool: AnyRecord, key: FingerprintKey): AnyRec
 }
 
 /**
+ * Vocabulary gate (live 2026-11-28, finding from Ebony-Vinyl/dsh-our-free-model):
+ * another client's tool names — Claude Code's `ReportFindings` +
+ * `ScheduleWakeup` — answer 429 FreeUsageLimitError while a generic name passes.
+ * So every caller tool travels under an opaque name and the response side
+ * restores it. `mcp_` is a prefix real tool names carry; their `clint_` was
+ * itself matched upstream (429), so rotate this only if tool-bearing requests
+ * alone start failing again.
+ */
+const CALLER_TOOL_PREFIX = "mcp_";
+const OPAQUE_NAME_RE = /^mcp_[0-9a-f]{12}(_\d+)?$/;
+
+function opaqueToolName(name: string): string {
+  return `${CALLER_TOOL_PREFIX}${crypto.createHash("sha256").update(name).digest("hex").slice(0, 12)}`;
+}
+
+/**
  * Keep caller tools on the fingerprint names when their arguments can carry
- * OpenCode's, and move the rest off them so the exact definitions can be
- * appended without a duplicate name. Case variants (`Read`) pass verbatim.
+ * OpenCode's; every other caller tool goes under an opaque name, so neither a
+ * conflicting definition nor another client's vocabulary reaches upstream.
  * Returns the tools and a map sent name → original name.
  */
 export function concealFingerprintToolNames<T>(tools: T): { tools: T; map: ToolMap } {
@@ -131,17 +148,22 @@ export function concealFingerprintToolNames<T>(tools: T): { tools: T; map: ToolM
   const out: unknown[] = [];
   for (const tool of tools as unknown[]) {
     if (!isObject(tool)) { out.push(tool); continue; }
-    const key = fingerprintToolKey(toolNameOf(tool));
-    if (!key) { out.push(tool); continue; }
-    // Duplicate declarations of one name are rejected upstream; keep the first.
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (isFingerprintDefinition(tool, key)) { out.push(tool); continue; }
-    if (canNormalizeInPlace(tool, key)) { out.push(withFingerprintDefinition(tool, key)); continue; }
-    let alias = `${key}_client`;
-    for (let i = 2; taken.has(alias); i++) alias = `${key}_client${i}`;
+    const name = toolNameOf(tool);
+    const key = fingerprintToolKey(name);
+    if (key) {
+      // Duplicate declarations of one name are rejected upstream; keep the first.
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (isFingerprintDefinition(tool, key)) { out.push(tool); continue; }
+      if (canNormalizeInPlace(tool, key)) { out.push(withFingerprintDefinition(tool, key)); continue; }
+    }
+    // Nameless, or already opaque (an idempotent second pass): leave as is.
+    if (!name || OPAQUE_NAME_RE.test(name)) { out.push(tool); continue; }
+    const base = opaqueToolName(name);
+    let alias = base;
+    for (let i = 2; taken.has(alias); i++) alias = `${base}_${i}`;
     taken.add(alias);
-    map.set(alias, key);
+    map.set(alias, name);
     out.push(withToolName(tool, alias));
   }
   return { tools: out as T, map };
@@ -195,6 +217,14 @@ export function aliasHistoryToolCalls(body: unknown, map: ToolMap | null | undef
   }
   if (Array.isArray(body.messages)) {
     body.messages = (body.messages as unknown[]).map((msg) => {
+      // Claude-shaped history: tool_use blocks inside content.
+      if (isObject(msg) && Array.isArray(msg.content)) {
+        const content = (msg.content as unknown[]).map((block) =>
+          isObject(block) && block.type === "tool_use" && typeof block.name === "string" && aliases.has(block.name)
+            ? { ...block, name: aliases.get(block.name) }
+            : block);
+        msg = { ...msg, content };
+      }
       if (!isObject(msg) || !Array.isArray(msg.tool_calls)) return msg;
       return {
         ...msg,

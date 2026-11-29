@@ -146,8 +146,10 @@ describe("OpenCodeExecutor.transformRequest", () => {
     };
     const out = executor.transformRequest("big-pickle", body, false, { connectionId: "conn-transform" } as Credentials);
     expect(out.stream).toBe(true);
-    expect(takeRenamedToolNames(out)?.get("read_client")).toBe("read");
-    expect((out.tools as Rec[]).map(nameOf)).toEqual(["read_client", "read", "shell"]);
+    const [alias] = [...(takeRenamedToolNames(out)?.keys() ?? [])];
+    expect(alias).toMatch(/^mcp_[0-9a-f]{12}$/);
+    expect(takeRenamedToolNames(out)?.get(alias)).toBe("read");
+    expect((out.tools as Rec[]).map(nameOf)).toEqual([alias, "read", "shell"]);
     expect(JSON.stringify(out.messages)).toContain("<env>");
     expect((body.tools as unknown[]).length).toBe(1);
   });
@@ -205,10 +207,10 @@ describe("fingerprint restore on the forced SSE→JSON path", () => {
     const finalBody: Record<string, unknown> = {
       tools: [{ type: "function", function: { name: "read", parameters: { type: "object", properties: { file: {} } } } }],
     };
-    applyFingerprintTools(finalBody, false);
+    const [alias] = [...applyFingerprintTools(finalBody, false).keys()];
 
     const sse = [
-      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"read_client","arguments":"{\\"cmd\\":\\"ls\\"}"}}]}}]}',
+      `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"${alias}","arguments":"{\\"cmd\\":\\"ls\\"}"}}]}}]}`,
       'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}',
       "data: [DONE]",
     ].join("\n\n");
