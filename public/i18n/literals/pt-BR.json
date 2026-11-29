@@ -2069,6 +2069,8 @@
   "No Vercel AI Gateway connection on this account.": "Nenhuma conexão da Vercel AI Gateway nesta conta.",
   "Jev did not answer in time.": "O Jev não respondeu a tempo.",
   "Free System One fallback": "System One grátis como reserva",
+  "Free Jev (OpenCode)": "Jev grátis (OpenCode)",
+  "No key needed. The judged text goes to OpenCode.": "Não precisa de chave. O texto avaliado vai para a OpenCode.",
   "With no key, or when Jev fails, ask the free Jev through OpenCode, then HAL-X (THX-01) and AI SENSE (clef). No account needed, but the text being judged, often the user's prompt, is sent to those services.": "Sem chave, ou quando o Jev falha, pergunta ao Jev grátis pela OpenCode e depois ao HAL-X (THX-01) e ao AI SENSE (clef). Não exige conta, mas o texto julgado, muitas vezes o prompt do usuário, é enviado a esses serviços.",
   "Answers greetings, thanks and goodbyes at the gateway without spending tokens; with no clear match, the message continues to the model. Never runs when a tool is required or already in use": "Responde saudações, agradecimentos e despedidas direto no gateway, sem gastar tokens; sem match claro, a mensagem segue ao modelo. Nunca opera quando uma tool é exigida ou já está em uso",
   "Automatic learning": "Aprendizado automático",
