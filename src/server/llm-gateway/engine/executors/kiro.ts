@@ -5,6 +5,13 @@ import { v4 as uuidv4 } from "uuid";
 import { refreshKiroToken } from "../services/tokenRefresh";
 import { buildKiroIdentityHeaders } from "../shared/kiroIdentity";
 import { SSE_HEADERS } from "../utils/sseConstants";
+import { proxyAwareFetch } from "../utils/proxyFetch";
+import {
+  buildKiroCreateResponseBody,
+  buildKiroCreateResponseHeaders,
+  buildKiroCreateResponseUrl,
+  transformCreateResponseStreamToSSE,
+} from "../utils/kiroCreateResponse";
 import { STREAM_FIRST_CHUNK_TIMEOUT_MS } from "../config/runtimeConfig";
 import type { Credentials, Logger, RefreshResult } from "../services/types";
 import type { ExecuteArgs } from "./base";
@@ -34,6 +41,30 @@ import { transformKiroEventStreamToSSE } from "./kiroEventStreamTransform";
  * KiroExecutor - Executor for Kiro AI (AWS CodeWhisperer)
  * Uses AWS CodeWhisperer streaming API with AWS EventStream binary format
  */
+const CREATE_RESPONSE_RETRY_MS = 1500;
+
+interface CreateResponseResult {
+  response: Response;
+  url: string;
+  headers: Record<string, string>;
+  transformedBody: Record<string, unknown>;
+}
+const USER_REQUEST_RATE_EXCEEDED = "USER_REQUEST_RATE_EXCEEDED";
+
+/** NINEROUTER_KIRO_CREATE_RESPONSE (or KIRO_CREATE_RESPONSE): auto (default) | always | off. */
+function createResponseMode(): "auto" | "always" | "off" {
+  const raw = (process.env.NINEROUTER_KIRO_CREATE_RESPONSE || process.env.KIRO_CREATE_RESPONSE || "auto").toLowerCase();
+  return raw === "always" || raw === "off" ? raw : "auto";
+}
+
+async function isUserRequestRateExceeded(response: Response): Promise<boolean> {
+  try {
+    return (await response.clone().text()).includes(USER_REQUEST_RATE_EXCEEDED);
+  } catch {
+    return false;
+  }
+}
+
 export class KiroExecutor extends BaseExecutor {
   constructor(providerId = "kiro") {
     super(providerId, PROVIDERS[providerId]);
@@ -156,9 +187,70 @@ export class KiroExecutor extends BaseExecutor {
    * classify the status, and trigger account fallback/cooldown.
    */
   async execute(args: ExecuteArgs) {
+    const mode = createResponseMode();
+    const hasConversation = Boolean(args.body?.conversationState);
+
+    // "always": skip generateAssistantResponse and answer through CreateResponse.
+    if (mode === "always" && hasConversation) {
+      const direct = await this.executeCreateResponse(args);
+      if (direct?.response) return direct;
+    }
+
     const result = await super.execute(args);
+
+    // auto: an account in the create_response_api experiment gets 429
+    // USER_REQUEST_RATE_EXCEEDED on the legacy path despite quota (#5631).
+    if (
+      mode !== "off" &&
+      hasConversation &&
+      result?.response?.status === 429 &&
+      (await isUserRequestRateExceeded(result.response))
+    ) {
+      args.log?.warn?.("KIRO", "generateAssistantResponse hit USER_REQUEST_RATE_EXCEEDED, falling back to /v1/responses CreateResponse");
+      const fallback = await this.executeCreateResponse(args);
+      if (fallback?.response) return fallback;
+    }
+
     if (result?.response?.ok) this.attachIntegrityGate(result, args);
     return result;
+  }
+
+  /**
+   * Replays the turn on CreateResponse. Returns null on a network failure so the
+   * caller keeps the legacy result. A CreateResponse HTTP error is returned as is.
+   */
+  async executeCreateResponse(args: ExecuteArgs): Promise<CreateResponseResult | null> {
+    const { model, body, credentials, signal, log, proxyOptions = null } = args;
+    const region = String(credentials?.providerSpecificData?.region || "us-east-1");
+    const url = buildKiroCreateResponseUrl(region);
+    const crBody = buildKiroCreateResponseBody({ body, credentials, model });
+    const headers = buildKiroCreateResponseHeaders({ credentials, body });
+    const send = () =>
+      proxyAwareFetch(url, { method: "POST", headers, body: JSON.stringify(crBody), signal }, proxyOptions as null);
+
+    log?.debug?.("KIRO", `CreateResponse -> ${url} | model=${crBody.model}`);
+
+    let response: Response;
+    try {
+      response = await send();
+      // Kiro enforces a strict one-concurrent-request window on this path.
+      if (response.status === 429 && !signal?.aborted) {
+        log?.warn?.("KIRO", `CreateResponse received 429, waiting ${CREATE_RESPONSE_RETRY_MS}ms before retry`);
+        await new Promise<void>((resolve) => setTimeout(resolve, CREATE_RESPONSE_RETRY_MS));
+        if (!signal?.aborted) response = await send();
+      }
+    } catch (err) {
+      log?.error?.("KIRO", `CreateResponse network failure: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+
+    if (!response.ok) {
+      log?.warn?.("KIRO", `CreateResponse returned status ${response.status}`);
+      return { response, url, headers, transformedBody: crBody };
+    }
+    const sse = transformCreateResponseStreamToSSE(response.body!, model);
+    const sseResponse = new Response(sse, { status: 200, headers: { ...SSE_HEADERS } });
+    return { response: sseResponse, url, headers, transformedBody: crBody };
   }
 
   attachIntegrityGate(result: { response: Response; [key: string]: unknown }, args: ExecuteArgs): void {
