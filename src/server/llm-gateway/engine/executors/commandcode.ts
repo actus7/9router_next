@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { buildCommandCodeHeaders } from "../shared/commandCodeHeaders";
 import { BaseExecutor } from "./base";
 import { PROVIDERS } from "../config/providers";
 import { commandCodeToOpenAIResponse } from "../translator/response/commandcode-to-openai";
@@ -27,17 +27,10 @@ export class CommandCodeExecutor extends BaseExecutor {
   }
 
   buildHeaders(credentials: Credentials, stream = true) {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      ...((this.config.headers || {}) as Record<string, string>),
-      "x-session-id": randomUUID(),
-    };
-
-    const token = credentials?.apiKey || credentials?.accessToken;
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-
-    if (stream) headers["Accept"] = "text/event-stream";
-    return headers;
+    return buildCommandCodeHeaders({
+      apiKey: (credentials?.apiKey || credentials?.accessToken) as string | undefined,
+      accept: stream ? "text/event-stream" : undefined,
+    });
   }
 
   async execute(opts: import("./base").ExecuteArgs) {

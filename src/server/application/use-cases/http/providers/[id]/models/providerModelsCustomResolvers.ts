@@ -24,6 +24,7 @@ import {
   parseOpenAIStyleModels,
 } from "./providerModelsParsers";
 import { fetchWithConnectionProxy } from "./providerModelsProxy";
+import { buildCommandCodeHeaders } from "@/server/llm-gateway/engine/shared/commandCodeHeaders";
 
 /**
  * A listing that answers nothing is a failure, not an empty catalogue.
@@ -38,7 +39,56 @@ const noLiveModels = (providerName: string, detail?: string) => ({
   status: 502,
 });
 
+export const COMMANDCODE_MODELS_URL = "https://api.commandcode.ai/provider/v1/models?view=client";
+
+type CommandCodeRow = {
+  id?: string;
+  name?: string;
+  hidden?: boolean;
+  display?: { label?: string; description?: string };
+  context_length?: number;
+  maxOutputTokens?: number;
+  inputModalities?: string[];
+  reasoningEfforts?: string[];
+};
+
+// Catalog rows carry display copy and capability flags. `hidden` rows are the aliases the CLI keeps
+// out of its own picker, so the dashboard keeps them out too.
+function parseCommandCodeCatalog(data: { data?: CommandCodeRow[] } | null): Record<string, unknown>[] {
+  const rows = Array.isArray(data?.data) ? data.data : [];
+  return rows
+    .filter((row) => row.id && !row.hidden)
+    .map((row) => ({
+      id: row.id,
+      name: row.display?.label || row.name || row.id,
+      description: row.display?.description || null,
+      contextLength: row.context_length,
+      maxOutputTokens: row.maxOutputTokens,
+      isVL: (row.inputModalities ?? []).includes("image"),
+      isReasoning: (row.reasoningEfforts ?? []).length > 0,
+    }));
+}
+
 export const PROVIDER_MODELS_CUSTOM_RESOLVERS: Record<string, Record<string, unknown>> = {
+  // The catalog is public (no key needed), so the connection only picks the proxy route.
+  commandcode: {
+    customResolver: async (connection: Record<string, unknown>) => {
+      const providerSpecificData = (connection.providerSpecificData || {}) as Record<string, unknown>;
+      let response: Response;
+      try {
+        response = await fetchWithConnectionProxy(COMMANDCODE_MODELS_URL, {
+          method: "GET",
+          headers: buildCommandCodeHeaders({ accept: "application/json" }),
+        }, providerSpecificData);
+      } catch {
+        return noLiveModels("CommandCode", "catalog unreachable");
+      }
+      if (!response.ok) return noLiveModels("CommandCode", `HTTP ${response.status}`);
+      const models = parseCommandCodeCatalog(await response.json().catch(() => null));
+      if (models.length) return { models };
+      return noLiveModels("CommandCode");
+    },
+  },
   codex: {
     customResolver: buildOAuthResolver({
       refreshFn: (conn) => refreshCodexToken(conn.refreshToken as string),

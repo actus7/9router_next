@@ -19,7 +19,9 @@ function systemTextAfter(text: string): string {
   };
   const out = new AntigravityExecutor().transformRequest("gemini-3-pro-high", body, false, credentials as never) as Record<string, unknown>;
   const request = out.request as { systemInstruction: { parts: Array<{ text: string }> } };
-  return request.systemInstruction.parts[0].text;
+  // The official agent identity now leads as its own part (decolua/9router
+  // e37cb78); the client's rewritten prompt is the part after it.
+  return request.systemInstruction.parts[1].text;
 }
 
 describe("antigravity system prompt rewrites", () => {

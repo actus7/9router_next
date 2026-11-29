@@ -22,22 +22,19 @@ export default {
     baseUrl: "https://api.commandcode.ai/alpha/generate",
     format: "commandcode",
     forceStream: true,
+    // Static identity headers of command-code@1.88.5 buildCommandAuthHeaders().
+    // x-project-slug and x-session-id are dynamic: see shared/commandCodeHeaders.ts.
     headers: {
-      "x-command-code-version": "0.25.7",
-      "x-cli-environment": "cli",
+      "User-Agent": "cli",
+      "x-command-code-version": "1.88.5",
+      "x-cli-environment": "production",
+      "x-cli-surface": "cli",
+      "x-taste-learning": "false",
     },
   },
-  models: [
-    { id: "deepseek/deepseek-v4-pro", name: "DeepSeek V4 Pro" },
-    { id: "deepseek/deepseek-v4-flash", name: "DeepSeek V4 Flash" },
-    { id: "moonshotai/Kimi-K2.6", name: "Kimi K2.6" },
-    { id: "moonshotai/Kimi-K2.5", name: "Kimi K2.5" },
-    { id: "zai-org/GLM-5.1", name: "GLM 5.1" },
-    { id: "zai-org/GLM-5", name: "GLM 5" },
-    { id: "MiniMaxAI/MiniMax-M2.7", name: "MiniMax M2.7" },
-    { id: "MiniMaxAI/MiniMax-M2.5", name: "MiniMax M2.5" },
-    { id: "Qwen/Qwen3.6-Max-Preview", name: "Qwen 3.6 Max Preview" },
-    { id: "Qwen/Qwen3.6-Plus", name: "Qwen 3.6 Plus" },
-    { id: "stepfun/Step-3.5-Flash", name: "Step 3.5 Flash" },
-  ],
+  // No `models`: the catalog is listed live (providerModelsCustomResolvers). This one entry is
+  // only the model the key validation probe sends (getDefaultModel).
+  modelOverrides: {
+    "deepseek/deepseek-v4-flash": {},
+  },
 };

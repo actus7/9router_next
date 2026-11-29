@@ -1,8 +1,15 @@
 import crypto from "crypto";
-import { BaseExecutor } from "./base";
+import { BaseExecutor, type ExecuteArgs } from "./base";
 import { PROVIDERS } from "../config/providers";
-import { OAUTH_ENDPOINTS, ANTIGRAVITY_HEADERS, AG_DEFAULT_TOOLS, AG_TOOL_SUFFIX, ANTIGRAVITY_PROMPT_REWRITES } from "../config/appConstants";
+import { OAUTH_ENDPOINTS, ANTIGRAVITY_HEADERS, AG_DEFAULT_TOOLS, AG_TOOL_SUFFIX, ANTIGRAVITY_PROMPT_REWRITES, ANTIGRAVITY_DEFAULT_SYSTEM } from "../config/appConstants";
 import { HTTP_STATUS } from "../config/runtimeConfig";
+import { GEMINI_ROLE } from "../translator/schema/roles";
+import {
+  ANTIGRAVITY_PROMPT_REJECTED_MESSAGE,
+  isAntigravityPromptRejection,
+  moveSystemInstructionToContents,
+  readBodyOnce,
+} from "../utils/antigravityPromptRejection";
 import { resolveSessionId, toNumericSessionId } from "../utils/sessionManager";
 import { getGeminiThoughtSignatureSync } from "../services/thoughtSignatureStore";
 import { proxyAwareFetch } from "../utils/proxyFetch";
@@ -140,6 +147,21 @@ export class AntigravityExecutor extends BaseExecutor {
     };
   }
 
+  // A refused prompt means systemInstruction carries text Google fingerprints that
+  // ANTIGRAVITY_PROMPT_REWRITES does not cover yet. Retry once with that text moved into the first
+  // user turn, so a new fingerprint costs one extra round trip instead of failing every request.
+  // Image requests never send systemInstruction, so there is nothing to move for them.
+  override async execute(args: ExecuteArgs) {
+    const result = await super.execute(args);
+    if (result.response.status !== HTTP_STATUS.RATE_LIMITED || isImageModel(args.model)) return result;
+
+    const moved = moveSystemInstructionToContents(args.body);
+    if (!moved || !isAntigravityPromptRejection(result.response.status, await readBodyOnce(result.response))) return result;
+
+    args.log?.warn?.("ANTIGRAVITY", "System prompt rejected (fingerprinted third-party text not in ANTIGRAVITY_PROMPT_REWRITES); retrying with it in the first user turn");
+    return super.execute({ ...args, body: moved });
+  }
+
   transformRequest(model: string, body: Record<string, unknown>, stream: boolean, credentials: Credentials) {
     const projectId = (credentials?.projectId as string) || this.generateProjectId();
 
@@ -265,6 +287,17 @@ export class AntigravityExecutor extends BaseExecutor {
           part.text = (part.text as string).replaceAll(from as string, to as string);
         }
       }
+    }
+
+    // The real client always opens the system prompt with the Antigravity identity; the client's
+    // own system text follows it. Skipped when the prompt already carries it (AG MITM traffic).
+    const systemParts = ((requestWithoutTools.systemInstruction as Record<string, unknown>)?.parts as Record<string, unknown>[] | undefined) ?? [];
+    const hasAgIdentity = systemParts.some(part => typeof part.text === "string" && part.text.includes("You are Antigravity"));
+    if (!hasAgIdentity) {
+      requestWithoutTools.systemInstruction = {
+        ...((requestWithoutTools.systemInstruction as Record<string, unknown>) ?? { role: GEMINI_ROLE.USER }),
+        parts: [{ text: ANTIGRAVITY_DEFAULT_SYSTEM }, ...systemParts],
+      };
     }
 
     const generationConfig = { ...((requestWithoutTools.generationConfig || {}) as Record<string, unknown>) };
@@ -410,20 +443,32 @@ export class AntigravityExecutor extends BaseExecutor {
     return ANTIGRAVITY_TRANSIENT_ERROR_PATTERNS.some(pattern => pattern.test(message || ""));
   }
 
+  // A refused prompt (bare 429) is request-scoped: it is never a retry candidate.
+  // Parse error: 400 instead of 429, so no account lock or quota refresh follows.
+  override parseError(response: Response, bodyText: string) {
+    if (isAntigravityPromptRejection(response.status, bodyText)) {
+      return { status: HTTP_STATUS.BAD_REQUEST, message: ANTIGRAVITY_PROMPT_REJECTED_MESSAGE };
+    }
+    return super.parseError(response, bodyText);
+  }
+
+  // Refused prompts reach here as a bare 429 and are retried once in execute() with the system
+  // text moved; the same body is refused the same way every time, so the retry hook vetoes them.
   // Hook called by BaseExecutor.tryRetry: derive delay from Retry-After (header → body),
   // cap at MAX_RETRY_AFTER_MS, else retry transient Antigravity failures with backoff.
   // Return false to veto (fallback URL / final error).
   async computeRetryDelay(response: Response, attempt: number, _delayMs?: number): Promise<number | false> {
-    let bodyText = "";
     let errorJson: Record<string, unknown> | null = null;
     let retryMs = this.parseRetryHeaders(response.headers);
 
+    const bodyText = await readBodyOnce(response);
     try {
-      bodyText = await response.clone().text();
       errorJson = bodyText ? JSON.parse(bodyText) as Record<string, unknown> : null;
     } catch {
       // ignore parse errors → fall through to status/message based retry
     }
+
+    if (isAntigravityPromptRejection(response.status, bodyText)) return false;
 
     const errorMessage = this.extractErrorMessage(errorJson, bodyText);
 
