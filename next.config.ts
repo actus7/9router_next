@@ -50,6 +50,9 @@ const nextConfig: NextConfig = {
     "*": ["./gitbook/**/*"]
   },
   experimental: {
+    // Lets `next build` hand a published security advisory to an agent-driven
+    // upgrade instead of only printing it.
+    agentUpgrade: "security",
     proxyClientMaxBodySize: proxyClientMaxBodySize,
     optimizePackageImports: ["@xyflow/react", "@dnd-kit/core", "@dnd-kit/sortable"],
   },
