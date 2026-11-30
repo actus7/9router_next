@@ -340,6 +340,39 @@ session started requiring a login. An approval-gated write no longer needs the
 browser either — the worker queues it and the operator answers whenever they
 next look.
 
+## Code Mode
+
+The `tool-code-mode` plugin (opt-in: left out of the `standard` preset, turned
+on per conversation) applies Cloudflare's Code Mode for MCP to every tool a
+conversation has. The model is offered one tool, `execute_code`, whose
+description names the callable tools; it writes an async function that reads
+`catalog` (name, description, input schema, source) and calls
+`await tools.<name>(args)`. Discovery, chaining, pagination and filtering
+happen inside one call, and only what the code returns enters the context — the
+tool definitions cost a fixed few hundred tokens however many MCP tools are
+attached.
+
+- **The sandbox is QuickJS** (`plugin-core/sandbox/runCodeMode.ts`), a fresh
+  runtime per call: no fetch, process, require or timers. The only way out is
+  the host's `callTool`; the run's `authorization` and MCP tokens never enter
+  the VM. 32 MB, 25 calls, 4 concurrent, 120s (and never past the run's own
+  deadline), with an interrupt handler for CPU loops.
+- **The inventory comes from the persisted conversation**
+  (`harness/tools/codeModeTool.ts` via `loadSessionPlugins` and
+  `getSessionRuntimeTools`), filtered by the access policy — never from the
+  posted `tools`, which with Code Mode on is only `execute_code`. A
+  conversation that has not synced yet resolves to the defaults, where Code
+  Mode is off, and the call is refused with a message saying so.
+- **Each inner call is an ordinary `executeServerToolCall`**, so plugin gates,
+  the untrusted-content guard, approval-gated writes (queued, answered
+  "pending") and truncation hold exactly as for a direct call. Inner calls are
+  summarised in the result (`calls`), not journaled one by one.
+- **The ceiling on work moves.** One `execute_code` is one step of the tool
+  loop, so `MAX_TOOL_STEPS` no longer bounds how many tools a turn runs; the
+  call cap and the run's `RUN_BUDGET_MS` do.
+- The gateway's own `/mcp` server lists `execute_code` too, over its other
+  tools, when the key's access policy allows the plugin.
+
 ## Attempts, model health and slow models
 
 What happened to one request is kept, and what happens across requests is measured.

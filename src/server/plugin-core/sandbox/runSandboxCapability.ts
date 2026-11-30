@@ -1,12 +1,12 @@
 import "server-only";
 
-import variant from "@jitl/quickjs-singlefile-cjs-release-sync";
-import {
-  newQuickJSWASMModuleFromVariant,
-  type QuickJSContext,
-  type QuickJSHandle,
-  type QuickJSRuntime,
+import type {
+  QuickJSContext,
+  QuickJSHandle,
+  QuickJSRuntime,
 } from "quickjs-emscripten-core";
+
+import { describeError, getQuickJsModule } from "./quickjs";
 
 export interface SandboxEvalRequest {
   source: string;
@@ -27,26 +27,6 @@ const DEFAULT_TIMEOUT_MS = 500;
 // is a malformed or hostile payload rather than a plugin, and it would be paid
 // for in QuickJS compile time before any interrupt handler could stop it.
 const MAX_SOURCE_CHARS = 64 * 1024;
-
-let quickJsModulePromise: ReturnType<typeof newQuickJSWASMModuleFromVariant> | null =
-  null;
-
-async function getQuickJsModule() {
-  if (!quickJsModulePromise) {
-    quickJsModulePromise = newQuickJSWASMModuleFromVariant(variant);
-  }
-  return quickJsModulePromise;
-}
-
-/** QuickJS dumps a thrown Error to a plain object; String() on it loses the message. */
-function describeError(dumped: unknown): string {
-  if (typeof dumped === "string") return dumped;
-  if (dumped && typeof dumped === "object") {
-    const message = (dumped as { message?: unknown }).message;
-    if (typeof message === "string" && message) return message;
-  }
-  return String(dumped);
-}
 
 /**
  * Reads the value a tool returned, settling it first when it is a promise.

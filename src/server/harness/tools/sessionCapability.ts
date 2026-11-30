@@ -1,6 +1,10 @@
 import "server-only";
 
-import { resolveSessionPluginsFrom } from "@/shared/harness/agentPlugins";
+import {
+  resolveSessionPluginsFrom,
+  type HarnessPluginDefinition,
+} from "@/shared/harness/agentPlugins";
+import type { HarnessConversation } from "@/lib/db/repos/harnessConversationsRepo";
 import { getPluginTreeState } from "@/server/plugin-core/context";
 import { catalogFromRows } from "@/server/plugin-core/bundleRows";
 import { isAllowedByAccess } from "@/server/llm-gateway/application/accessScope";
@@ -23,6 +27,18 @@ export async function sessionHasPlugin(sessionId: string, pluginId: string): Pro
   // a plugin the organization did not grant this member stays off whatever the
   // conversation says.
   if (!isAllowedByAccess("plugins", pluginId)) return false;
+  const { plugins } = await loadSessionPlugins(sessionId);
+  return plugins.some((plugin) => plugin.id === pluginId);
+}
+
+/**
+ * The persisted conversation and the plugins it resolves to, with the ones the
+ * access policy forbids already removed.
+ */
+export async function loadSessionPlugins(sessionId: string): Promise<{
+  conversation: HarnessConversation | undefined;
+  plugins: HarnessPluginDefinition[];
+}> {
   const { getHarnessConversation } = await import("@/lib/db/repos/harnessConversationsRepo");
   // By id, not by scanning the account: every conversation's `data` column
   // carries its whole message history, and this runs on every governed tool
@@ -36,11 +52,12 @@ export async function sessionHasPlugin(sessionId: string, pluginId: string): Pro
     | Record<string, boolean>
     | undefined;
   const catalog = catalogFromRows(getPluginTreeState().rows);
-  return resolveSessionPluginsFrom(
+  const plugins = resolveSessionPluginsFrom(
     catalog,
     typeof conversation?.agentPresetId === "string" ? conversation.agentPresetId : undefined,
     overrides,
-  ).some((plugin) => plugin.id === pluginId);
+  ).filter((plugin) => isAllowedByAccess("plugins", plugin.id));
+  return { conversation, plugins };
 }
 
 /**

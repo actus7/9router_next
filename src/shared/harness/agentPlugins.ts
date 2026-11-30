@@ -14,6 +14,11 @@ export interface HarnessPluginDefinition {
   module: string;
   kind: "context" | "mode" | "tool";
   tool?: RuntimeToolDefinition;
+  /**
+   * Left out of the "standard" preset: the conversation turns it on itself.
+   * For plugins that change how every other tool reaches the model.
+   */
+  optIn?: boolean;
 }
 
 export interface AgentPresetDefinition {
@@ -335,6 +340,33 @@ export const HARNESS_PLUGINS: readonly HarnessPluginDefinition[] = [
       ["name", "description", "body"],
     ),
   },
+  {
+    id: "tool-code-mode",
+    title: "Code Mode",
+    description:
+      "Replaces the individual tools with one: the model writes JavaScript that discovers, chains and filters every enabled tool (MCP included) inside an isolated sandbox, and only the result returns to the context.",
+    module: "@modelhub/harness-tool-code-mode",
+    kind: "tool",
+    optIn: true,
+    tool: tool(
+      "execute_code",
+      [
+        "Run JavaScript in an isolated sandbox (no network, no filesystem, no timers) to call this conversation's tools.",
+        "Write an async arrow function, or a bare body with await/return. Inside it:",
+        "- `catalog`: array of { name, description, inputSchema, source } for every callable tool. Search it instead of guessing, e.g. `return catalog.filter(t => /issue/i.test(t.description)).map(t => ({ name: t.name, inputSchema: t.inputSchema }))`.",
+        "- `await tools.<name>(args)`: calls a tool with one object argument and returns its parsed result (usually { ok, result } or { ok: false, error }). A failed call throws.",
+        "- `console.log(...)`: captured and returned with the result.",
+        "Chain calls, loop over pages, run independent calls with Promise.all, and return only the data you need: what you return is what enters the conversation.",
+      ].join("\n"),
+      {
+        code: {
+          type: "string",
+          description: "async () => { ... } — or a function body using await and return.",
+        },
+      },
+      ["code"],
+    ),
+  },
 ];
 
 export const AGENT_PRESETS: readonly AgentPresetDefinition[] = [
@@ -343,7 +375,7 @@ export const AGENT_PRESETS: readonly AgentPresetDefinition[] = [
     title: "Standard mode",
     description:
       "Full ModelHub agent with instructions, planning, web research, media generation, and bounded subagents.",
-    pluginIds: HARNESS_PLUGINS.map((plugin) => plugin.id),
+    pluginIds: HARNESS_PLUGINS.filter((plugin) => !plugin.optIn).map((plugin) => plugin.id),
   },
   {
     id: "research",
@@ -406,7 +438,7 @@ export const BUNDLE_CATALOG: HarnessCatalog = {
 
 /**
  * Pairs a plugin list with presets that make sense for it: "standard" always
- * means every plugin present, and a curated preset is narrowed to the plugins
+ * means every plugin present except the opt-in ones, and a curated preset is narrowed to the plugins
  * that actually exist, so a preset can never name a capability the catalogue
  * no longer has.
  */
@@ -416,7 +448,7 @@ export function buildHarnessCatalog(
   const available = new Set(plugins.map((plugin) => plugin.id));
   const presets = AGENT_PRESETS.map((preset) =>
     preset.id === DEFAULT_AGENT_PRESET_ID
-      ? { ...preset, pluginIds: plugins.map((plugin) => plugin.id) }
+      ? { ...preset, pluginIds: plugins.filter((plugin) => !plugin.optIn).map((plugin) => plugin.id) }
       : { ...preset, pluginIds: preset.pluginIds.filter((id) => available.has(id)) },
   );
   return { plugins, presets };

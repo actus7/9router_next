@@ -2488,5 +2488,6 @@
   "Usage taxonomy": "Taxonomia de uso",
   "Jev categorises requests into the usage taxonomy, instead of keyword matching.": "O Jev classifica as requisições na taxonomia de uso, em vez de casar palavras-chave.",
   "Public API content scan": "Varredura de conteúdo da API pública",
-  "Also scan untrusted content coming through the public API. Adds a small check to every public API request.": "Também varre conteúdo não confiável que chega pela API pública. Adiciona uma verificação pequena a cada requisição à API pública."
+  "Also scan untrusted content coming through the public API. Adds a small check to every public API request.": "Também varre conteúdo não confiável que chega pela API pública. Adiciona uma verificação pequena a cada requisição à API pública.",
+  "Replaces the individual tools with one: the model writes JavaScript that discovers, chains and filters every enabled tool (MCP included) inside an isolated sandbox, and only the result returns to the context.": "Troca as ferramentas individuais por uma só: o modelo escreve JavaScript que descobre, encadeia e filtra todas as ferramentas ligadas (inclusive MCP) num sandbox isolado, e só o resultado volta ao contexto."
 }

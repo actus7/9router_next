@@ -1,23 +1,15 @@
 import {
   buildSessionSystemPrompt,
-  getEnabledRuntimeToolNames,
-  getMcpRuntimeToolDefinitions,
-  getProposeHarnessCapabilityToolDefinition,
-  getRuntimeToolDefinitions,
   resolveSessionPlugins,
 } from "@/shared/harness/agentPlugins";
 import {
   buildSkillsPromptBlock,
   getEnabledSkillIds,
-  getSupplementalSkillAuthoringTools,
-  getLoadSkillFileToolDefinition,
   resolveSessionSkills,
 } from "@/shared/harness/agentSkills";
+import { codeModeOnlyTools, getSessionRuntimeTools } from "@/shared/harness/sessionTools";
 import { readSkillPreferences } from "@/shared/harness/skillPreferences";
-import {
-  buildMemoryPromptBlock,
-  getSupplementalMemoryToolDefinitions,
-} from "@/shared/harness/agentMemory";
+import { buildMemoryPromptBlock } from "@/shared/harness/agentMemory";
 import type {
   ChatAttachment,
   ChatSession,
@@ -250,48 +242,17 @@ export async function executeSendMessage({
     effectiveSystemPrompt,
   );
   const signal = abortRef.current.signal;
-  const builtinRuntimeTools =
-    session.mode !== "plan" &&
-    model.caps?.tools !== false
-      ? getRuntimeToolDefinitions(
-          session.agentPresetId,
-          session.pluginOverrides,
-        )
-      : undefined;
-  const mcpRuntimeTools =
-    session.mode !== "plan" &&
-    model.caps?.tools !== false
-      ? getMcpRuntimeToolDefinitions(session.mcpServers)
+  // Plan mode and a model without tool calling get no tools at all — before,
+  // the supplemental tools (load_skill, memory…) still rode along there.
+  const sessionTools =
+    session.mode !== "plan" && model.caps?.tools !== false
+      ? getSessionRuntimeTools({ plugins: sessionPlugins, mcpServers: session.mcpServers })
       : [];
-  const supplementalTools: ReturnType<typeof getRuntimeToolDefinitions> = [];
-  if (sessionPlugins.some((plugin) => plugin.id === "tool-skills")) {
-    supplementalTools.push(getLoadSkillFileToolDefinition());
-  }
-  if (sessionPlugins.some((plugin) => plugin.id === "tool-skill-authoring")) {
-    supplementalTools.push(...getSupplementalSkillAuthoringTools());
-  }
-  if (sessionPlugins.some((plugin) => plugin.id === "tool-memory")) {
-    supplementalTools.push(...getSupplementalMemoryToolDefinitions());
-  }
-  if (sessionPlugins.some((plugin) => plugin.id === "tool-harness-governance")) {
-    supplementalTools.push(getProposeHarnessCapabilityToolDefinition());
-  }
-  const runtimeTools =
-    builtinRuntimeTools || mcpRuntimeTools.length || supplementalTools.length
-      ? [
-          ...(builtinRuntimeTools ?? []),
-          ...mcpRuntimeTools,
-          ...supplementalTools,
-        ]
-      : undefined;
-  const enabledToolNames = getEnabledRuntimeToolNames(
-    session.agentPresetId,
-    session.pluginOverrides,
-  );
-  for (const tool of mcpRuntimeTools)
-    enabledToolNames.add(tool.function.name);
-  for (const tool of supplementalTools)
-    enabledToolNames.add(tool.function.name);
+  // Code Mode offers `execute_code` alone; the worker builds its inventory
+  // from the persisted conversation, not from this list.
+  const offeredTools = codeModeOnlyTools(sessionTools);
+  const runtimeTools = offeredTools.length ? offeredTools : undefined;
+  const enabledToolNames = new Set(sessionTools.map((tool) => tool.function.name));
   const fetchOptions = buildChatFetchOptions(
     model,
     requestMessages,

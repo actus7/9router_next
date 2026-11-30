@@ -31,8 +31,15 @@ describe("the active harness catalogue", () => {
   it("defaults to the bundle catalogue", () => {
     expect(BUNDLE_CATALOG.plugins).toEqual(HARNESS_PLUGINS);
     expect(resolveSessionPlugins("standard").map((p) => p.id)).toEqual(
-      HARNESS_PLUGINS.map((p) => p.id),
+      HARNESS_PLUGINS.filter((p) => !p.optIn).map((p) => p.id),
     );
+  });
+
+  it("leaves opt-in plugins such as Code Mode out of standard until a conversation turns them on", () => {
+    expect(resolveSessionPlugins("standard").map((p) => p.id)).not.toContain("tool-code-mode");
+    expect(
+      resolveSessionPlugins("standard", { "tool-code-mode": true }).map((p) => p.id),
+    ).toContain("tool-code-mode");
   });
 
   it("resolves against a composed catalogue once one is set", () => {
@@ -61,7 +68,7 @@ describe("the active harness catalogue", () => {
     resetActiveHarnessCatalog();
 
     expect(resolveSessionPlugins("standard").map((p) => p.id)).toEqual(
-      HARNESS_PLUGINS.map((p) => p.id),
+      HARNESS_PLUGINS.filter((p) => !p.optIn).map((p) => p.id),
     );
   });
 });

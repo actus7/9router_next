@@ -16,6 +16,8 @@ import {
   executeHarnessToolServerSide,
 } from "./serverHarnessTools";
 import { guardUntrustedContent } from "./contentGuardrail";
+import { executeCodeModeTool } from "./codeModeTool";
+import { CODE_MODE_TOOL_NAME } from "@/shared/harness/sessionTools";
 
 /**
  * Runs a tool call inside the durable worker, with no browser involved.
@@ -44,6 +46,7 @@ export const SERVER_EXECUTABLE_TOOLS: ReadonlySet<string> = new Set([
   "generate_image",
   "text_to_speech",
   "generate_video",
+  CODE_MODE_TOOL_NAME,
   ...SERVER_HARNESS_TOOLS,
 ]);
 
@@ -236,6 +239,12 @@ export async function executeServerToolCall(
 
   const args = parseArguments(call.arguments);
   if (typeof args === "string") return failure(args);
+
+  if (call.name === CODE_MODE_TOOL_NAME) {
+    // The outcome is a summary of results that already went through their own
+    // guard and truncation; the cap keeps a large `return` out of the context.
+    return truncate(await executeCodeModeTool(args, context, executeServerToolCall));
+  }
 
   if (isMcp) {
     try {

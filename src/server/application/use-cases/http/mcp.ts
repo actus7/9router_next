@@ -7,6 +7,9 @@ import { handleSearch } from "@/server/llm-gateway/search";
 import { initTranslators } from "@/server/llm-gateway/translator";
 import { runDecision } from "@/server/decisions/systemOne/router";
 import type { DecisionRequest } from "@/server/decisions/systemOne/types";
+import { isAllowedByAccess } from "@/server/llm-gateway/application/accessScope";
+import { runCodeMode } from "@/server/plugin-core/sandbox/runCodeMode";
+import { CODE_MODE_PLUGIN_ID, CODE_MODE_TOOL_NAME } from "@/shared/harness/sessionTools";
 
 // A stateless MCP server on the gateway (`POST /mcp`, Streamable HTTP with
 // single JSON responses), ported from freellmapi's routes/mcp.ts. It lets an
@@ -138,6 +141,47 @@ const TOOLS: Record<string, Tool> = {
   },
 };
 
+const CODE_MODE_BUDGET_MS = 60_000;
+
+/**
+ * Code Mode over this server's own tools: one call can list models, fan a
+ * prompt out to several and search the web, returning only the comparison. The
+ * key's credentials stay in `request`; the sandbox only sees `catalog` and
+ * `tools.<name>(args)`. Listed only when the key's access policy allows the
+ * Code Mode plugin.
+ */
+TOOLS[CODE_MODE_TOOL_NAME] = {
+  description:
+    "Run JavaScript in an isolated sandbox (no network, no filesystem) against this server's other tools. Write an async arrow function or a body with await/return; `catalog` lists the tools with their input schemas and `await tools.<name>(args)` calls one and returns its structured result (a failed call throws). Use Promise.all for independent calls, console.log to report progress, and return only the data you need.",
+  inputSchema: {
+    type: "object",
+    properties: { code: { type: "string", description: "async () => { ... } — or a function body." } },
+    required: ["code"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, openWorldHint: true },
+  run: async (args, request) => {
+    const inner = Object.entries(TOOLS).filter(([name]) => name !== CODE_MODE_TOOL_NAME);
+    const outcome = await runCodeMode({
+      code: str(args.code, "code"),
+      catalog: inner.map(([name, t]) => ({ name, description: t.description, inputSchema: t.inputSchema, source: "modelhub" })),
+      deadline: Date.now() + CODE_MODE_BUDGET_MS,
+      callTool: async (name, toolArgs) => {
+        const tool = inner.find(([innerName]) => innerName === name)?.[1];
+        if (!tool) throw new Error(`Unknown tool: ${name}`);
+        if (request.signal.aborted) throw new Error("request aborted");
+        const result = await tool.run(toolArgs, request);
+        if (result.isError) throw new Error(result.content[0]?.text ?? "tool failed");
+        return result.structuredContent ?? result.content[0]?.text ?? null;
+      },
+    });
+    return outcome.ok ? textResult(outcome) : { ...textResult(outcome), isError: true };
+  },
+};
+
+const toolAllowed = (name: string) =>
+  name !== CODE_MODE_TOOL_NAME || isAllowedByAccess("plugins", CODE_MODE_PLUGIN_ID);
+
 const rpcResult = (id: Rpc["id"], result: unknown) => ({ jsonrpc: "2.0", id: id ?? null, result });
 const rpcError = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
@@ -148,17 +192,17 @@ async function dispatch(msg: Rpc, request: Request): Promise<unknown> {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: { tools: {} },
         serverInfo: { name: "modelhub", version: "1.0.0" },
-        instructions: "Use list_models to pick a model, chat to run one, web_search for fresh information, decide for typed probability judgments.",
+        instructions: "Use list_models to pick a model, chat to run one, web_search for fresh information, decide for typed probability judgments, execute_code to chain several in one call.",
       });
     case "ping":
       return rpcResult(msg.id, {});
     case "tools/list":
       return rpcResult(msg.id, {
-        tools: Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })),
+        tools: Object.entries(TOOLS).filter(([name]) => toolAllowed(name)).map(([name, t]) => ({ name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })),
       });
     case "tools/call": {
       const name = msg.params?.name;
-      const tool = typeof name === "string" && Object.hasOwn(TOOLS, name) ? TOOLS[name] : undefined;
+      const tool = typeof name === "string" && Object.hasOwn(TOOLS, name) && toolAllowed(name) ? TOOLS[name] : undefined;
       if (!tool) return rpcError(msg.id, -32602, `Unknown tool: ${String(name)}`);
       try {
         return rpcResult(msg.id, await tool.run((msg.params?.arguments as Record<string, unknown>) ?? {}, request));

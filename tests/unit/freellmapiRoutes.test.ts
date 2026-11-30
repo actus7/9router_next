@@ -85,10 +85,10 @@ describe("POST /v1/rerank and /v1/moderations", () => {
 describe("POST /mcp", () => {
   const rpc = (body: unknown) => handleMcpPOST(post("/mcp", body));
 
-  it("initializes and lists its four tools", async () => {
+  it("initializes and lists its tools, Code Mode included", async () => {
     expect((await (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize" })).json()).result.protocolVersion).toBe("2025-06-18");
     const tools = (await (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json()).result.tools.map((t: { name: string }) => t.name);
-    expect(tools).toEqual(["list_models", "chat", "web_search", "decide"]);
+    expect(tools).toEqual(["list_models", "chat", "web_search", "decide", "execute_code"]);
   });
 
   it("runs a tool as the same caller and reports a failing tool as isError, not a protocol error", async () => {
