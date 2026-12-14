@@ -97,6 +97,12 @@ function mapAaModel(raw: unknown): AaModelMetrics | null {
   const creator = asRecord(item.model_creator);
   const evaluations = asRecord(item.evaluations);
   const pricing = asRecord(item.pricing);
+  // Since 2026-12-10 the legacy `performance` block answers every metric with
+  // null; speed and latency live only in `performance_v3`, which reports the
+  // mean over AA's latest measurement window instead of the median. The
+  // legacy medians stay as a fallback so a payload that still carries them
+  // (or an old fixture) maps the same way.
+  const performanceV3 = asRecord(item.performance_v3);
   const performance = asRecord(item.performance);
   const benchmarkCost = asRecord(item.artificial_analysis_intelligence_index_cost);
   return {
@@ -110,8 +116,10 @@ function mapAaModel(raw: unknown): AaModelMetrics | null {
     math: finiteNumber(evaluations.artificial_analysis_math_index),
     inputUsdPer1M: finiteNumber(pricing.price_1m_input_tokens),
     outputUsdPer1M: finiteNumber(pricing.price_1m_output_tokens),
-    outputTokensPerSecond: finiteNumber(performance.median_output_tokens_per_second),
-    ttftSeconds: finiteNumber(performance.median_time_to_first_token_seconds),
+    outputTokensPerSecond: finiteNumber(performanceV3.mean_output_tokens_per_second)
+      ?? finiteNumber(performance.median_output_tokens_per_second),
+    ttftSeconds: finiteNumber(performanceV3.mean_time_to_first_token_seconds)
+      ?? finiteNumber(performance.median_time_to_first_token_seconds),
     benchmarkCostUsd: finiteNumber(benchmarkCost.total_cost),
   };
 }

@@ -46,6 +46,46 @@ describe("forceSyncAaSnapshot", () => {
     expect(saveAaSnapshot).toHaveBeenCalledTimes(1);
   });
 
+  // Since 2026-12-10 the API answers `performance` with every metric null and
+  // serves speed and latency only in `performance_v3` (mean, not median).
+  it("reads speed and latency from performance_v3 now that performance is all null", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data: [{
+        id: "glm", slug: "glm-5-3", name: "GLM-5.3 (Max)",
+        performance: {
+          median_output_tokens_per_second: null,
+          median_time_to_first_token_seconds: null,
+          median_time_to_first_answer_token_seconds: null,
+          median_end_to_end_response_time_seconds: null,
+        },
+        performance_v3: {
+          mean_output_tokens_per_second: 62,
+          mean_time_to_first_token_seconds: 3.45,
+          mean_time_to_first_answer_token_seconds: 79.11,
+        },
+      }],
+      pagination: { has_more: false },
+    }), { status: 200 })));
+
+    const snapshot = await forceSyncAaSnapshot();
+    const glm = snapshot.byNormName.glm53max;
+
+    expect(glm.outputTokensPerSecond).toBe(62);
+    expect(glm.ttftSeconds).toBe(3.45);
+  });
+
+  it("leaves speed and latency null when performance_v3 has no measurements", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data: [{ id: "x", slug: "x", name: "Model X", performance: { median_output_tokens_per_second: null }, performance_v3: null }],
+      pagination: { has_more: false },
+    }), { status: 200 })));
+
+    const snapshot = await forceSyncAaSnapshot();
+
+    expect(snapshot.byNormName.modelx.outputTokensPerSecond).toBeNull();
+    expect(snapshot.byNormName.modelx.ttftSeconds).toBeNull();
+  });
+
   it("throws when Artificial Analysis refuses, leaving the stored snapshot alone", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 429 })));
 
